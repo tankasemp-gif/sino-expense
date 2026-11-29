@@ -1130,6 +1130,9 @@ function memoDocHTML(m, emp, forPrint, sigs) {
     ? `<div class="sig-mark">✓ ${label}<br><span>${esc(label === 'ยื่นออนไลน์' ? fmtDate(at) : fmtDateTime(at))}</span></div>`
     : (m.status === 'draft' || forPrint ? '' : '<div class="sig-mark"><span class="muted">รออนุมัติ</span></div>')}`;
   const submitted = m.status !== 'draft' ? m.memo_date : null;
+  // ร่าง: Prepared by = คนที่กำลังทำ (กรณีทำแทน) / ยื่นแล้วใช้ชื่อที่บันทึกไว้
+  const maker = S.profile && S.profile.id !== emp.id ? S.profile : emp;
+  const preparer = { name: maker.name_en || maker.full_name, title: maker.title_en || maker.position_title };
   return `<article class="memo-doc">
     <table class="memo-head">
       <tr class="memo-top"><td class="logo"><img src="${esc(new URL('sino-logo.png', location.href).href)}" alt="SINO Logistics Corporation"></td>
@@ -1166,14 +1169,14 @@ function memoDocHTML(m, emp, forPrint, sigs) {
         <td>${mark(m.approved_at, 'อนุมัติออนไลน์')}</td>
       </tr>
       <tr class="name-row">
-        <td>${esc(m.prepared_name || emp.name_en || emp.full_name || '')}</td>
-        <td>${esc(m.vetted_name || '')}</td>
+        <td>${esc(m.prepared_name || preparer.name || '')}</td>
+        <td>${esc(m.vetted_name || (emp.role === 'svp' ? (emp.name_en || emp.full_name || '') : ''))}</td>
         <td>${esc(st.memo_supported_name || m.supported_name || '')}</td>
         <td>${esc(st.memo_approved_name || m.approved_name || '')}</td>
       </tr>
       <tr class="title-row">
-        <td>${esc(m.prepared_title || emp.title_en || emp.position_title || '')}</td>
-        <td>${esc(m.vetted_title || 'SVP Sales')}</td>
+        <td>${esc(m.prepared_title || preparer.title || '')}</td>
+        <td>${esc(m.vetted_title || (emp.role === 'svp' ? (emp.title_en || 'SVP Sales') : 'SVP Sales'))}</td>
         <td>${esc(st.memo_supported_title || m.supported_title || '')}</td>
         <td>${esc(st.memo_approved_title || m.approved_title || '')}</td>
       </tr>
