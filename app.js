@@ -114,9 +114,10 @@ function showTop(on) {
   const onApprove = h === '#/approve';
   const onMe = h === '#/me';
   const onHist = h === '#/history';
-  nav.innerHTML = `<a href="#/" class="${onApprove || onMe || onHist ? '' : 'on'}">ใบเบิกของฉัน</a>
+  nav.innerHTML = `<a href="#/" class="${onApprove || onMe || onHist || h === '#/customers' ? '' : 'on'}">ใบเบิกของฉัน</a>
     <a href="#/history" class="${onHist ? 'on' : ''}">ประวัติ / คัดลอก</a>
     ${isApprover() ? `<a href="#/approve" class="${onApprove ? 'on' : ''}">${S.profile.role === 'admin' ? 'ใบเบิกที่ค้างอยู่' : 'รอดำเนินการ'}<span class="count" id="qcount"></span></a>` : ''}
+    ${S.profile.role === 'admin' ? `<a href="#/customers" class="${h === '#/customers' ? 'on' : ''}">ลูกค้า</a>` : ''}
     <a href="#/me" class="${onMe ? 'on' : ''}">ลายเซ็น</a>`;
   if (!isApprover()) return;
   queueQuery(false).then(({ count }) => {
@@ -167,6 +168,7 @@ async function route() {
   if (h === '#/new') return viewNew();
   if (h === '#/me') return viewMe();
   if (h === '#/history') return viewHistory();
+  if (h === '#/customers') return S.profile.role === 'admin' ? viewCustomers() : viewHome();
   if (h === '#/approve') return isApprover() ? viewApprove() : viewHome();
   if (m) return viewClaim(m[1]);
   return viewHome();
@@ -638,19 +640,19 @@ function detailFields(code) {
       ['kind', 'ประเภทค่าเลี้ยงรับรอง', 'select', true, ['อาหารและเครื่องดื่ม', 'ที่พัก', 'อื่นๆ']],
       ['venue', 'สถานที่ (ร้าน/โรงแรม)', 'text', true],
       ['event_date', 'วันที่เลี้ยงรับรอง', 'date', true],
-      ['guest_name', 'เพื่อรับรองคุณ', 'text', true],
-      ['guest_company', 'บริษัทลูกค้า', 'text', true],
-      ['guest_from', 'มาจาก', 'text', false],
-      ['country', 'ประเทศ', 'text', false],
-      ['job_ref', 'Ref. Job #', 'text', false],
+      ['guest_company', 'บริษัทลูกค้า', 'suggest', true],
+      ['guest_name', 'เพื่อรับรองคุณ', 'suggest', true],
+      ['guest_from', 'มาจาก', 'suggest', false],
+      ['country', 'ประเทศ', 'suggest', false],
+      ['job_ref', 'Ref. Job #', 'suggest', false],
       ['purpose', 'วัตถุประสงค์ในการเลี้ยงรับรอง', 'suggest', true],
     ];
     case 'GIFT': return [
-      ['guest_name', 'ผู้รับของขวัญ (1 ลูกค้าต่อ 1 รายการ)', 'text', true],
-      ['guest_company', 'บริษัทลูกค้า', 'text', true],
+      ['guest_company', 'บริษัทลูกค้า (1 ลูกค้าต่อ 1 รายการ)', 'suggest', true],
+      ['guest_name', 'ผู้รับของขวัญ', 'suggest', true],
       ['venue', 'ร้านที่ซื้อ', 'text', true],
       ['event_date', 'วันที่ให้ของขวัญ', 'date', true],
-      ['job_ref', 'Ref. Job #', 'text', false],
+      ['job_ref', 'Ref. Job #', 'suggest', false],
       ['purpose', 'โอกาส / วัตถุประสงค์', 'suggest', true],
     ];
     // หัวข้ออื่นไม่มีแบบฟอร์มเฉพาะ (ขึ้นในใบปะหน้าเป็นรายละเอียด + ยอดเงินเท่านั้น)
@@ -678,6 +680,16 @@ function itemNeeds(d) {
     substituteForm: d.receipt_type === 'substitute'
       || (['ENTERTAIN', 'GIFT'].includes(d.category_code) && ['receipt', 'cash_bill'].includes(d.receipt_type)),
   };
+}
+
+// ฐานข้อมูลลูกค้า (ใหม่สุดก่อน)
+let customerCache = null;
+async function loadCustomers() {
+  if (customerCache) return customerCache;
+  const { data } = await sb.from('customers').select('company, contact, city, country, last_job_ref')
+    .eq('active', true).order('updated_at', { ascending: false }).limit(5000);
+  customerCache = data || [];
+  return customerCache;
 }
 
 // วัตถุประสงค์ที่เคยกรอก (ของเจ้าของใบเบิก) ใหม่สุดก่อน ไม่ซ้ำ
@@ -725,7 +737,9 @@ function openItemForm(D, item, prefill) {
       <h3 style="margin-top:0">${item ? 'แก้ไขรายการ' : prefill ? 'เพิ่มรายการ (คัดลอกจากรายการเดิม)' : 'เพิ่มรายการ'}</h3>
       ${prefill ? '<div class="note">ข้อมูลลูกค้าและรายละเอียดคัดลอกมาให้แล้ว ใส่วันที่ ยอดเงิน และแนบใบเสร็จใหม่</div>' : ''}
       <div id="ifBody"></div>
-      <datalist id="dl_d_purpose"></datalist>
+      <datalist id="dl_d_purpose"></datalist><datalist id="dl_d_guest_company"></datalist>
+      <datalist id="dl_d_guest_name"></datalist><datalist id="dl_d_guest_from"></datalist>
+      <datalist id="dl_d_country"></datalist><datalist id="dl_d_job_ref"></datalist>
       <div id="ifFiles"></div>
       <div id="ifWarn"></div>
       <div class="actions">
@@ -746,7 +760,7 @@ function openItemForm(D, item, prefill) {
     if (type === 'textarea') return `<label for="${id}">${esc(label)}${r}</label><textarea id="${id}">${esc(value)}</textarea>`;
     if (type === 'suggest') {
       return `<label for="${id}">${esc(label)}${r}</label><input id="${id}" type="text" list="dl_${id}" value="${esc(value)}" autocomplete="off">
-        <p class="hint">พิมพ์ใหม่ หรือแตะช่องเพื่อเลือกข้อความที่เคยกรอก</p>`;
+        ${id === 'd_guest_company' ? '<p class="hint">พิมพ์ชื่อบริษัทแล้วเลือกจากรายการ ระบบจะเติมผู้ติดต่อ มาจาก และประเทศให้</p>' : ''}`;
     }
     const im = type === 'number' ? ' inputmode="decimal" step="any"' : '';
     return `<label for="${id}">${esc(label)}${r}</label><input id="${id}" type="${type}" value="${esc(value)}"${im}>`;
@@ -935,6 +949,38 @@ function openItemForm(D, item, prefill) {
     const dl = document.getElementById('dl_d_purpose');
     if (dl) dl.innerHTML = list.map((t) => `<option value="${esc(t)}"></option>`).join('');
   });
+  // ฐานข้อมูลลูกค้า: รายการให้เลือก + เติมอัตโนมัติเมื่อเลือกบริษัท
+  let customers = [];
+  const opts = (arr) => [...new Set(arr.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'th'))
+    .map((t) => `<option value="${esc(t)}"></option>`).join('');
+  const setList = (id, arr) => { const el = document.getElementById(id); if (el) el.innerHTML = opts(arr); };
+  const ckey = (t) => String(t || '').toLowerCase().replace(/\s+/g, '');
+  function contactsFor(company) {
+    const k = ckey(company);
+    return k ? customers.filter((c) => ckey(c.company) === k) : customers;
+  }
+  function refreshCustomerLists() {
+    const comp = val('d_guest_company');
+    const pool = contactsFor(comp);
+    setList('dl_d_guest_company', customers.map((c) => c.company));
+    setList('dl_d_guest_name', pool.map((c) => c.contact));
+    setList('dl_d_guest_from', pool.map((c) => c.city));
+    setList('dl_d_country', customers.map((c) => c.country));
+    setList('dl_d_job_ref', pool.map((c) => c.last_job_ref));
+  }
+  function autofillCustomer() {
+    const pool = contactsFor(val('d_guest_company')).filter((c) => c.contact || c.city || c.country);
+    if (!pool.length) return;
+    const best = pool[0];   // ข้อมูลล่าสุดของบริษัทนี้
+    const put = (id, v) => { const el = document.getElementById(id); if (el && !el.value.trim() && v) el.value = v; };
+    const exact = (pool.length === 1);
+    put('d_guest_name', exact ? best.contact : '');
+    put('d_guest_from', best.city);
+    put('d_country', best.country);
+    put('d_job_ref', best.last_job_ref);
+    readForm();
+  }
+  loadCustomers().then((list) => { customers = list; refreshCustomerLists(); });
 
   body.addEventListener('change', (e) => {
     const id = e.target.id;
@@ -945,10 +991,18 @@ function openItemForm(D, item, prefill) {
       if (id === 'f_cat' && draft.category_code === 'GAS' && !draft.details.car_plate) draft.details.car_plate = (D.emp && D.emp.car_plate) || '';
       render();
     } else {
+      if (id === 'd_guest_company') { refreshCustomerLists(); autofillCustomer(); }
+      if (id === 'd_guest_name') {
+        const c = customers.find((x) => ckey(x.company) === ckey(val('d_guest_company')) && ckey(x.contact) === ckey(val('d_guest_name')));
+        if (c) { const f = document.getElementById('d_guest_from'); if (f && !f.value) f.value = c.city || ''; const k = document.getElementById('d_country'); if (k && !k.value) k.value = c.country || ''; }
+      }
       warn();
     }
   });
-  body.addEventListener('input', () => { recalc(); warn(); });
+  body.addEventListener('input', (e) => {
+    if (e.target.id === 'd_guest_company') refreshCustomerLists();
+    recalc(); warn();
+  });
   body.addEventListener('click', (e) => {
     if (e.target.id === 'addTrip') { readForm(); draft.details.trips.push({}); render(); }
     if (e.target.dataset.rmtrip !== undefined) { readForm(); draft.details.trips.splice(Number(e.target.dataset.rmtrip), 1); render(); }
@@ -1051,6 +1105,7 @@ function openItemForm(D, item, prefill) {
         await uploadFile(claim, itemId, jobs[i][1], jobs[i][0], i);
       }
       delete purposeCache[claim.employee_id];
+      customerCache = null;
       toast('บันทึกรายการแล้ว');
       viewClaim(claim.id);
     } catch (err) {
@@ -1259,7 +1314,7 @@ function memoDocHTML(m, emp, forPrint, sigs) {
     <table class="memo-sign">
       <tr><th>Prepared by:</th><th>Vetted by:</th><th>Supported by:</th><th>Approved by:</th></tr>
       <tr class="sig-row">
-        <td>${mark(submitted, 'ยื่นออนไลน์', sigs.emp)}</td>
+        <td>${submitted && sigs.emp ? `<img class="sig-img" src="${esc(sigs.emp)}" alt="">` : ''}</td>
         <td>${mark(m.vetted_at, 'อนุมัติออนไลน์', sigs.svp)}</td>
         <td>${mark(m.supported_at, 'อนุมัติออนไลน์')}</td>
         <td>${mark(m.approved_at, 'อนุมัติออนไลน์')}</td>
@@ -1283,7 +1338,7 @@ function memoDocHTML(m, emp, forPrint, sigs) {
 function printMemo(m, emp) {
   const w = window.open('', '_blank');
   if (!w) { toast('เบราว์เซอร์บล็อกหน้าต่างใหม่ กรุณาอนุญาต pop-up'); return; }
-  const css = new URL('style.css?v=20', location.href).href;
+  const css = new URL('style.css?v=23', location.href).href;
   w.document.write(`<!doctype html><html lang="th"><head><meta charset="utf-8">
     <title>${esc(m.memo_no || 'Memo')}</title>
     <link href="${DOC_FONTS}" rel="stylesheet">
@@ -1430,6 +1485,146 @@ async function copyWholeClaim(D) {
   }
   toast('คัดลอกทั้งใบแล้ว — แก้วันที่/ยอด และแนบใบเสร็จใหม่ทุกรายการ');
   location.hash = `#/claim/${c.id}`;
+}
+
+// ---------------------------------------------------------------------
+// ฐานข้อมูลลูกค้า (admin): ค้นหา / เพิ่ม / แก้ไข / ปิดใช้ / นำเข้าจาก Excel หรือ CSV
+// ---------------------------------------------------------------------
+function loadScriptOnce(src) {
+  return new Promise((resolve, reject) => {
+    if (document.querySelector(`script[src="${src}"]`)) { resolve(); return; }
+    const sc = document.createElement('script');
+    sc.src = src; sc.onload = resolve; sc.onerror = () => reject(new Error('โหลดตัวอ่านไฟล์ Excel ไม่สำเร็จ'));
+    document.head.appendChild(sc);
+  });
+}
+
+async function viewCustomers() {
+  $app.innerHTML = `<p class="muted center pad">กำลังโหลด…</p>`;
+  const { data, error } = await sb.from('customers').select('*').order('company').limit(5000);
+  if (error) { $app.innerHTML = `<div class="note err">${esc(errMsg(error))}</div>`; return; }
+  const all = data || [];
+  $app.innerHTML = `
+    <h1>ฐานข้อมูลลูกค้า</h1>
+    <p class="muted small" style="margin-top:-8px">ระบบเก็บลูกค้าจากรายการเลี้ยงรับรอง/ของขวัญให้อัตโนมัติ admin เพิ่ม แก้ไข หรือนำเข้าจากไฟล์ได้ที่นี่ (${all.filter((c) => c.active).length} รายการ)</p>
+
+    <section class="panel">
+      <h3 style="margin-top:0">นำเข้าจากไฟล์ Excel / CSV</h3>
+      <input id="cuFile" type="file" accept=".xlsx,.xls,.csv">
+      <div id="cuMap"></div>
+    </section>
+
+    <section class="panel">
+      <h3 style="margin-top:0">เพิ่มลูกค้า</h3>
+      <div class="row">
+        <div><label for="nCo">บริษัท <span class="req">*</span></label><input id="nCo"></div>
+        <div><label for="nCt">ผู้ติดต่อ</label><input id="nCt" placeholder="เช่น K.Wassana"></div>
+        <div><label for="nCi">มาจาก</label><input id="nCi" placeholder="เช่น Rayong"></div>
+        <div><label for="nCn">ประเทศ</label><input id="nCn" placeholder="เช่น Thai"></div>
+      </div>
+      <div class="actions"><button class="btn ghost" type="button" id="nAdd">เพิ่ม</button></div>
+    </section>
+
+    <section class="panel">
+      <label for="cuQ" style="margin-top:0">ค้นหา</label><input id="cuQ" placeholder="ชื่อบริษัท หรือผู้ติดต่อ">
+      <div id="cuList"></div>
+    </section>`;
+
+  const listEl = document.getElementById('cuList');
+  function draw() {
+    const q = document.getElementById('cuQ').value.trim().toLowerCase();
+    const rows = all.filter((c) => !q || `${c.company} ${c.contact || ''}`.toLowerCase().includes(q)).slice(0, 300);
+    listEl.innerHTML = rows.length ? `<ul class="list">${rows.map((c) => `
+      <li class="cu-row ${c.active ? '' : 'off'}" data-id="${c.id}">
+        <div class="row4">
+          <input data-f="company" value="${esc(c.company)}" aria-label="บริษัท">
+          <input data-f="contact" value="${esc(c.contact || '')}" placeholder="ผู้ติดต่อ" aria-label="ผู้ติดต่อ">
+          <input data-f="city" value="${esc(c.city || '')}" placeholder="มาจาก" aria-label="มาจาก">
+          <input data-f="country" value="${esc(c.country || '')}" placeholder="ประเทศ" aria-label="ประเทศ">
+        </div>
+        <div class="tools">
+          <button type="button" data-save="${c.id}">บันทึก</button>
+          <button type="button" class="text-btn ${c.active ? 'red' : ''}" data-toggle="${c.id}">${c.active ? 'ปิดใช้' : 'เปิดใช้'}</button>
+          ${c.last_job_ref ? `<span class="small muted">Job ล่าสุด ${esc(c.last_job_ref)}</span>` : ''}
+        </div>
+      </li>`).join('')}</ul>` : '<div class="empty">ไม่พบ</div>';
+  }
+  draw();
+  document.getElementById('cuQ').addEventListener('input', draw);
+
+  listEl.addEventListener('click', async (e) => {
+    const sid = e.target.dataset.save;
+    const tid = e.target.dataset.toggle;
+    if (sid) {
+      const li = listEl.querySelector(`li[data-id="${sid}"]`);
+      const patch = {};
+      li.querySelectorAll('input[data-f]').forEach((x) => { patch[x.dataset.f] = x.value.trim() || null; });
+      if (!patch.company) { toast('ต้องมีชื่อบริษัท'); return; }
+      const { error: err } = await sb.from('customers').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', sid);
+      if (err) toast(errMsg(err).includes('duplicate') ? 'มีบริษัท + ผู้ติดต่อนี้อยู่แล้ว' : errMsg(err));
+      else { toast('บันทึกแล้ว'); customerCache = null; }
+    }
+    if (tid) {
+      const c = all.find((x) => x.id === tid);
+      const { error: err } = await sb.from('customers').update({ active: !c.active }).eq('id', tid);
+      if (err) toast(errMsg(err)); else { customerCache = null; viewCustomers(); }
+    }
+  });
+
+  document.getElementById('nAdd').addEventListener('click', async () => {
+    const row = { company: document.getElementById('nCo').value, contact: document.getElementById('nCt').value,
+      city: document.getElementById('nCi').value, country: document.getElementById('nCn').value };
+    if (!row.company.trim()) { toast('กรุณาใส่ชื่อบริษัท'); return; }
+    const { error: err } = await sb.rpc('import_customers', { p_rows: [row] });
+    if (err) toast(errMsg(err)); else { toast('เพิ่มแล้ว'); customerCache = null; viewCustomers(); }
+  });
+
+  // นำเข้าไฟล์: อ่านหัวคอลัมน์ เดาว่าคอลัมน์ไหนคืออะไร แล้วให้ตรวจก่อนนำเข้า
+  document.getElementById('cuFile').addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const box = document.getElementById('cuMap');
+    box.innerHTML = '<p class="muted small">กำลังอ่านไฟล์…</p>';
+    try {
+      await loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+      const wb = window.XLSX.read(await f.arrayBuffer(), { type: 'array' });
+      const rows = window.XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
+      if (rows.length < 2) { box.innerHTML = '<div class="note err">ไม่พบข้อมูลในไฟล์</div>'; return; }
+      const head = rows[0].map((h) => String(h).trim());
+      const guess = (re) => head.findIndex((h) => re.test(h));
+      const g = {
+        company: guess(/company|customer|shipper|consignee|บริษัท|ลูกค้า/i),
+        contact: guess(/contact|attn|ผู้ติดต่อ|ชื่อ/i),
+        city: guess(/city|province|จังหวัด|มาจาก/i),
+        country: guess(/country|ประเทศ/i),
+      };
+      const sel = (k, label) => `<div><label for="mp_${k}">${label}</label><select id="mp_${k}">
+        <option value="-1">— ไม่ใช้ —</option>${head.map((h, i) => `<option value="${i}" ${g[k] === i ? 'selected' : ''}>${esc(h || `คอลัมน์ ${i + 1}`)}</option>`).join('')}</select></div>`;
+      box.innerHTML = `<p class="small">พบ ${rows.length - 1} แถว · ตรวจว่าคอลัมน์ถูกต้องก่อนนำเข้า</p>
+        <div class="row">${sel('company', 'บริษัท *')}${sel('contact', 'ผู้ติดต่อ')}${sel('city', 'มาจาก')}${sel('country', 'ประเทศ')}</div>
+        <div class="actions"><button class="btn" type="button" id="cuGo">นำเข้า</button></div>`;
+      document.getElementById('cuGo').addEventListener('click', async (ev) => {
+        const col = (k) => Number(document.getElementById('mp_' + k).value);
+        if (col('company') < 0) { toast('เลือกคอลัมน์บริษัทก่อน'); return; }
+        const pick = (r, k) => (col(k) >= 0 ? String(r[col(k)] ?? '').trim() : '');
+        const data2 = rows.slice(1).map((r) => ({ company: pick(r, 'company'), contact: pick(r, 'contact'),
+          city: pick(r, 'city'), country: pick(r, 'country') })).filter((r) => r.company);
+        ev.target.disabled = true;
+        let done = 0;
+        for (let i = 0; i < data2.length; i += 500) {
+          ev.target.textContent = `กำลังนำเข้า ${Math.min(i + 500, data2.length)}/${data2.length}…`;
+          const { data: n, error: err } = await sb.rpc('import_customers', { p_rows: data2.slice(i, i + 500) });
+          if (err) { toast(errMsg(err)); ev.target.disabled = false; return; }
+          done += n || 0;
+        }
+        toast(`นำเข้าแล้ว ${done} รายการ`);
+        customerCache = null;
+        viewCustomers();
+      });
+    } catch (err) {
+      box.innerHTML = `<div class="note err">${esc(errMsg(err))}</div>`;
+    }
+  });
 }
 
 // ---------------------------------------------------------------------
