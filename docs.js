@@ -95,6 +95,23 @@ function docRequisition(D, items, budgets, sig) {
   </section>`;
 }
 
+// ผู้อนุมัติในบันทึกเลี้ยงรับรอง: เกิน 10,000 หรือเจ้าของเป็น SVP → CEO / ต่ำกว่านั้น → SVP ที่เลือกในใบเบิก
+function entertainApprover(D, it) {
+  const st = S.settings || {};
+  let ceo = { name: 'นายนันท์มนัส วิทยศักดิ์พันธ์', name_en: 'Nanmanus Witthayasakpant', title: 'CEO' };
+  let list = [];
+  try { if (st.entertain_ceo) ceo = JSON.parse(st.entertain_ceo); } catch (_) { /* ใช้ค่าตั้งต้น */ }
+  try { if (st.entertain_approvers) list = JSON.parse(st.entertain_approvers); } catch (_) { list = []; }
+  const ownerIsSvp = D.emp.role === 'svp' || D.emp.level_code === 'SVP';
+  let a = ceo;
+  if (Number(it.amount_thb) <= 10000 && !ownerIsSvp) {
+    a = list.find((x) => x.key === D.claim.entertain_approver) || list[0] || { name: '', title: '' };
+  }
+  // ลายเซ็นออนไลน์: เฉพาะเมื่อผู้อนุมัติที่พิมพ์ คือคนที่กดอนุมัติในระบบ
+  const signedOnline = !!(D.claim.approved_at && a.name_en && a.name_en === D.claim.approved_name);
+  return { name: a.name || '', title: a.title || '', signedOnline };
+}
+
 // 2) บันทึกขออนุมัติเลี้ยงรับรอง
 function docEntertain(D, it, sig) {
   const { claim, emp } = D;
@@ -102,7 +119,7 @@ function docEntertain(D, it, sig) {
   const sub = bkkDate(claim.submitted_at);
   const [y, m, dd] = sub ? sub.split('-') : ['', '', ''];
   const box = (kind, label) => `<span class="box">${d.kind === kind ? 'x' : '&nbsp;'}</span>&nbsp; ${label}`;
-  const ceo = Number(it.amount_thb) > 10000;
+  const ap = entertainApprover(D, it);
   return `<section class="doc-page doc-ent">
     <div class="doc-ref">Ref. ${esc(claim.ref_no)} / รายการที่ ${it.line_no}</div>
     ${companyHead()}
@@ -125,10 +142,10 @@ function docEntertain(D, it, sig) {
     </div>
     <hr class="thick">
     <div class="sign-block">
-      ${!ceo ? onlineMark(claim.approved_at) : ''}
-      <p>ลงชื่อ ${sigLine(ceo ? null : sig.svp)} ผู้อนุมัติ</p>
-      <p class="paren">( ${fill(ceo ? '' : claim.approved_name, 'w40')} )</p>
-      <p>ตำแหน่ง ${fill(ceo ? 'CEO' : (claim.approved_name ? claim.approved_title : ''), 'w40')}</p>
+      ${ap.signedOnline ? onlineMark(claim.approved_at) : ''}
+      <p>ลงชื่อ ${sigLine(ap.signedOnline ? sig.svp : null)} ผู้อนุมัติ</p>
+      <p class="paren">( ${fill(ap.name, 'w40')} )</p>
+      <p>ตำแหน่ง ${fill(ap.title, 'w40')}</p>
     </div>
   </section>`;
 }
@@ -323,7 +340,7 @@ async function openClaimDocs(D) {
   D.memos.filter((m) => !['EXPRESSWAY', 'GAS'].includes(m.memo_kind) && !(m.item_id && entItems.some((it) => it.id === m.item_id)))
     .forEach((m) => { if (!placed.has(`No. ${m.memo_no}`)) pages.push(memoPage(m)); });
 
-  const css = new URL('style.css?v=16', location.href).href;
+  const css = new URL('style.css?v=19', location.href).href;
   w.document.open();
   w.document.write(`<!doctype html><html lang="th"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">

@@ -223,8 +223,11 @@ input[readonly] { background: var(--paper); color: var(--ink-soft); }
 .doc-letterhead { display: flex; gap: 14px; align-items: center; font-size: 10px; line-height: 1.5; margin-bottom: 8px; }
 .lh-logo { height: 72px; width: auto; flex: none; }
 .box { display: inline-block; width: 18px; height: 18px; border: 1px solid #000; text-align: center; line-height: 16px; margin-left: 20px; }
-.sign-block { margin: 28px 0 10px 40%; width: max-content; max-width: 58%; }
-.sign-block p.paren { text-align: center; }
+.sign-block { margin: 28px 0 10px 38%; width: 54%; }
+/* ช่องลงชื่อ: ความกว้างคงที่ ทุกบรรทัดยาวเท่ากัน ไม่หดตามความยาวชื่อ */
+.doc-page .sign-block p { display: flex; align-items: flex-end; gap: 6px; margin: 12px 0; white-space: nowrap; }
+.doc-page .sign-block p .fill { flex: 1; min-width: 0; text-align: center; }
+.doc-page .sign-block p.paren { padding-left: 40px; padding-right: 60px; }
 .sign-block p { margin: 6px 0; }
 hr.thick { border: 0; border-top: 3px solid #000; margin: 24px 0; }
 /* Ent-Gas (ตามแบบฟอร์ม Ent-Gas 2023: TH Sarabun ทั้งหน้า) */

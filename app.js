@@ -250,7 +250,8 @@ async function viewHome() {
   const [bud, claims] = await Promise.all([
     sb.rpc('budget_summary', { p_employee: uid, p_month: thisMonth }),
     sb.from('claims').select('id, ref_no, claim_month, route, project, status, total_amount, created_at, employee_id, employee:profiles!claims_employee_id_fkey(full_name)')
-      .or(`employee_id.eq.${uid},created_by.eq.${uid}`).order('created_at', { ascending: false }).limit(50),
+      .or([`employee_id.eq.${uid}`, `created_by.eq.${uid}`,
+        ...(S.delegates.length ? [`employee_id.in.(${S.delegates.map((d) => d.id).join(',')})`] : [])].join(',')).order('created_at', { ascending: false }).limit(50),
   ]);
 
   const names = { ENTERTAIN: 'Entertain (รวมของขวัญ)', GAS: 'Gas', PHONE: 'Phone' };
@@ -441,6 +442,7 @@ async function viewClaim(id) {
       <div class="actions"><button class="btn ghost" type="button" id="saveHead">บันทึกหัวใบเบิก</button></div>
     </section>` : `<p class="small">จ่ายให้: ${esc(claim.pay_to || '-')}</p>`}
 
+    ${entApproverHtml(claim, emp, items, editable)}
     <h2>รายการ</h2>
     ${itemHtml || '<div class="panel flat empty">ยังไม่มีรายการ</div>'}
     <div id="itemForm"></div>
@@ -496,6 +498,11 @@ async function viewClaim(id) {
       showCopyTarget(it, claim.employee_id, document.getElementById('cb_' + it.id), claim.id);
     }
   }));
+  const ea = document.getElementById('entApprover');
+  if (ea) ea.addEventListener('change', async () => {
+    const { error } = await sb.from('claims').update({ entertain_approver: ea.value }).eq('id', claim.id);
+    if (error) toast(errMsg(error)); else { claim.entertain_approver = ea.value; toast('บันทึกผู้อนุมัติแล้ว'); }
+  });
   const cp = document.getElementById('copyClaim');
   if (cp) cp.addEventListener('click', async (e) => {
     if (!confirm('สร้างใบเบิกใหม่ของเดือนนี้ โดยคัดลอกทุกรายการจากใบนี้?')) return;
@@ -598,6 +605,27 @@ async function viewClaim(id) {
     const { error } = await sb.from('claims').delete().eq('id', claim.id);
     if (error) toast(errMsg(error)); else { toast('ลบใบเบิกแล้ว'); location.hash = '#/'; }
   });
+}
+
+// เลือก SVP ผู้อนุมัติในบันทึกเลี้ยงรับรอง (เฉพาะพนักงานต่ำกว่า SVP และมีรายการเลี้ยงรับรอง/ของขวัญ)
+function entApproverHtml(claim, emp, items, editable) {
+  const hasEnt = items.some((it) => isEntertainSet(it));
+  const ownerIsSvp = emp.role === 'svp' || emp.level_code === 'SVP';
+  if (!hasEnt) return '';
+  if (ownerIsSvp) return '<p class="hint">บันทึกเลี้ยงรับรอง: ผู้อนุมัติคือ CEO (เจ้าของใบเบิกเป็น SVP)</p>';
+  let list = [];
+  try { list = JSON.parse((S.settings || {}).entertain_approvers || '[]'); } catch (_) { list = []; }
+  if (!list.length) return '';
+  const cur = claim.entertain_approver || list[0].key;
+  if (!editable) {
+    const a = list.find((x) => x.key === cur) || list[0];
+    return `<p class="small">ผู้อนุมัติในบันทึกเลี้ยงรับรอง: ${esc(a.name)} (รายการเกิน 10,000 บาท = CEO)</p>`;
+  }
+  return `<section class="panel">
+    <label for="entApprover" style="margin-top:0">ผู้อนุมัติในบันทึกเลี้ยงรับรอง</label>
+    <select id="entApprover">${list.map((x) => `<option value="${esc(x.key)}" ${x.key === cur ? 'selected' : ''}>${esc(x.name)} · ${esc(x.title)}</option>`).join('')}</select>
+    <p class="hint">รายการที่เกิน 10,000 บาท ระบบจะใส่ชื่อ CEO ให้อัตโนมัติ</p>
+  </section>`;
 }
 
 // ---------------------------------------------------------------------
@@ -1255,7 +1283,7 @@ function memoDocHTML(m, emp, forPrint, sigs) {
 function printMemo(m, emp) {
   const w = window.open('', '_blank');
   if (!w) { toast('เบราว์เซอร์บล็อกหน้าต่างใหม่ กรุณาอนุญาต pop-up'); return; }
-  const css = new URL('style.css?v=16', location.href).href;
+  const css = new URL('style.css?v=19', location.href).href;
   w.document.write(`<!doctype html><html lang="th"><head><meta charset="utf-8">
     <title>${esc(m.memo_no || 'Memo')}</title>
     <link href="${DOC_FONTS}" rel="stylesheet">
