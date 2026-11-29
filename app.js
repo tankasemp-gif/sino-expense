@@ -233,7 +233,14 @@ function viewLogin() {
     });
     btn.disabled = false;
     if (error) {
-      document.getElementById('loginErr').innerHTML = `<div class="note err">อีเมลหรือรหัสผ่านไม่ถูกต้อง</div>`;
+      // บอกสาเหตุจริง (ช่วยหาสาเหตุเวลาล็อกอินไม่ได้)
+      const m = String(error.message || '');
+      const msg = /invalid login credentials/i.test(m) ? 'อีเมลหรือรหัสผ่านไม่ถูกต้อง'
+        : /email not confirmed/i.test(m) ? 'บัญชีนี้ยังไม่ได้ยืนยันอีเมล (แจ้ง admin)'
+        : /fetch|network|failed to/i.test(m) ? 'เชื่อมต่อระบบไม่ได้ (ระบบอาจถูกพักไว้ แจ้ง admin)'
+        : /rate|too many/i.test(m) ? 'ลองเข้าสู่ระบบหลายครั้งเกินไป รอสักครู่แล้วลองใหม่'
+        : 'เข้าสู่ระบบไม่สำเร็จ';
+      document.getElementById('loginErr').innerHTML = `<div class="note err">${esc(msg)}<br><span class="small muted">${esc(m)}</span></div>`;
       return;
     }
     S.session = data.session;
@@ -1368,7 +1375,7 @@ function memoDocHTML(m, emp, forPrint, sigs) {
 function printMemo(m, emp) {
   const w = window.open('', '_blank');
   if (!w) { toast('เบราว์เซอร์บล็อกหน้าต่างใหม่ กรุณาอนุญาต pop-up'); return; }
-  const css = new URL('style.css?v=25', location.href).href;
+  const css = new URL('style.css?v=26', location.href).href;
   w.document.write(`<!doctype html><html lang="th"><head><meta charset="utf-8">
     <title>${esc(m.memo_no || 'Memo')}</title>
     <link href="${DOC_FONTS}" rel="stylesheet">
