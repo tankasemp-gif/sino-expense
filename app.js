@@ -10,7 +10,7 @@ const sb = (cfg.SUPABASE_URL && cfg.SUPABASE_KEY && !cfg.SUPABASE_KEY.startsWith
   ? window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_KEY)
   : null;
 
-const S = { session: null, profile: null, settings: {}, delegates: [], refs: { cats: [], gls: [], levels: {} } };
+const S = { session: null, profile: null, settings: {}, delegates: [], refs: { cats: [], gls: [], ccs: [], levels: {} } };
 const canActFor = (empId) => empId === (S.profile && S.profile.id) || S.delegates.some((d) => d.id === empId);
 const svpEnd = () => (S.settings.workflow_end || 'full') === 'svp';
 const BUCKET = 'receipts';
@@ -185,13 +185,15 @@ async function loadMe() {
     return false;
   }
   S.profile = p;
-  const [cats, gls, levels, settings, delegs] = await Promise.all([
+  const [cats, gls, levels, settings, delegs, ccs] = await Promise.all([
     sb.from('expense_categories').select('*').eq('active', true).order('sort_order'),
     sb.from('gl_codes').select('*').eq('active', true).order('code'),
     sb.from('position_levels').select('*'),
     sb.from('app_settings').select('key, value'),
     sb.from('delegates').select('employee:profiles!delegates_employee_id_fkey(id, full_name, level_code)').eq('delegate_id', p.id),
+    sb.from('cost_centers').select('*').eq('active', true).order('code'),
   ]);
+  S.refs.ccs = (ccs && ccs.data) || [];
   S.delegates = ((delegs && delegs.data) || []).map((d) => d.employee).filter(Boolean);
   S.settings = Object.fromEntries((settings.data || []).map((x) => [x.key, x.value]));
   S.refs.cats = cats.data || [];
@@ -397,11 +399,13 @@ async function viewClaim(id) {
       <div class="head"><span>${it.line_no}. ${esc(cat ? cat.name : it.category_code)}${customerOf(it) ? ` · ${esc(customerOf(it))}` : ''}</span><span>${money(it.amount_thb)}</span></div>
       <div>${esc(it.description)}</div>
       ${editable && (!it.receipt_date || !atts.some((a) => a.item_id === it.id)) ? '<div class="small" style="color:var(--red)">ต้องแก้: ใส่วันที่ใบเสร็จ / ยอด และแนบใบเสร็จใหม่</div>' : ''}
-      <div class="meta">ใบเสร็จ ${fmtDate(it.receipt_date)}${it.receipt_no ? ' เลขที่ ' + esc(it.receipt_no) : ''} ${it.gl_code ? ' · GL ' + esc(it.gl_code) : ''}${fx}</div>
+      <div class="meta">ใบเสร็จ ${fmtDate(it.receipt_date)}${it.receipt_no ? ' เลขที่ ' + esc(it.receipt_no) : ''} ${it.gl_code ? ' · GL ' + esc(it.gl_code) : ''} · ${esc(it.cost_center || '')}${fx}</div>
       <div class="files">${fileLinks(it.id) || '<span class="small muted">ยังไม่มีไฟล์แนบ</span>'}</div>
-      ${editable ? `<div class="tools">
-        <button type="button" data-edit="${it.id}">แก้ไข</button>
-        <button type="button" data-del="${it.id}" class="text-btn red">ลบรายการ</button></div>` : ''}
+      ${editable || mine ? `<div class="tools">
+        ${editable ? `<button type="button" data-edit="${it.id}">แก้ไข</button>` : ''}
+        <button type="button" data-copyitem="${it.id}">คัดลอก</button>
+        ${editable ? `<button type="button" data-del="${it.id}" class="text-btn red">ลบรายการ</button>` : ''}</div>
+      <div class="copybox" id="cb_${it.id}"></div>` : ''}
     </div>`;
   }).join('');
 
@@ -415,7 +419,7 @@ async function viewClaim(id) {
       <span class="ref">${esc(claim.ref_no)}</span>${chip(claim.status)}
     </div>
     <h1>${esc(claim.project || claimTitle(items))}</h1>
-    <p class="muted small" style="margin-top:-8px">เดือน${esc(monthLabel(claim.claim_month))} · Cost center ${esc(claim.cost_center)}</p>
+    <p class="muted small" style="margin-top:-8px">เดือน${esc(monthLabel(claim.claim_month))} · Cost center ${esc([...new Set(items.map((it) => it.cost_center).filter(Boolean))].join(', ') || (emp.cost_center || claim.cost_center))}</p>
     ${claim.employee_id !== S.profile.id ? `<p><b>${esc(emp.full_name || '-')}</b> <span class="muted small">${esc(emp.emp_code || '')} ${esc(emp.position_title || '')}</span></p>` : ''}
     ${claim.status === 'cancelled' ? `<div class="note err"><b>ยกเลิกแล้ว:</b> ${esc(claim.cancel_reason || '')}</div>` : ''}
     ${claim.status === 'rejected' && claim.return_note ? `<div class="note err"><b>ไม่อนุมัติ:</b> ${esc(claim.return_note)}</div>` : ''}
@@ -456,6 +460,9 @@ async function viewClaim(id) {
       <div class="memo-wrap" data-memo="${m.id}">
         ${memoDocHTML(m, emp)}
         ${editable && m.status === 'draft' ? `<section class="panel">
+          ${String(m.memo_kind || '').startsWith('ENTERTAIN:') ? `<label for="md_${m.id}">วันที่ Memo <span class="req">*</span></label>
+          <input id="md_${m.id}" type="date" value="${esc(m.memo_date || '')}" ${memoMaxDate(m, items) ? `max="${memoMaxDate(m, items)}"` : ''}>
+          <p class="hint">ต้องเป็นวันเดียวกับวันเลี้ยงรับรอง${memoMaxDate(m, items) ? ` (${fmtDate(memoMaxDate(m, items))})` : ''} หรือก่อนหน้า (กรณีทำเอกสารก่อน)</p>` : ''}
           <label for="mb_${m.id}">1. Background (แก้ไขได้) <span class="req">*</span></label>
           <textarea id="mb_${m.id}" rows="4">${esc(m.background || '')}</textarea>
           <label for="mr_${m.id}">2. เหตุผลเพิ่มเติม (ถ้ามี)</label>
@@ -480,6 +487,15 @@ async function viewClaim(id) {
     <ul class="log">${logHtml}</ul>`;
 
   if (canAct) bindDecide(claim);
+  // คัดลอกรายการ: ใบที่ยังแก้ได้ → เปิดฟอร์มในใบนี้เลย / ใบที่ยื่นแล้ว → เลือกใบร่างหรือสร้างใบใหม่
+  $app.querySelectorAll('[data-copyitem]').forEach((b) => b.addEventListener('click', () => {
+    const it = items.find((x) => x.id === b.dataset.copyitem);
+    if (editable) {
+      openItemForm(D, null, copyPrefill(it));
+    } else {
+      showCopyTarget(it, claim.employee_id, document.getElementById('cb_' + it.id), claim.id);
+    }
+  }));
   const cp = document.getElementById('copyClaim');
   if (cp) cp.addEventListener('click', async (e) => {
     if (!confirm('สร้างใบเบิกใหม่ของเดือนนี้ โดยคัดลอกทุกรายการจากใบนี้?')) return;
@@ -509,8 +525,10 @@ async function viewClaim(id) {
     const id = b.dataset.savememo;
     const bg = document.getElementById('mb_' + id).value.trim();
     if (!bg) { toast('กรุณากรอก Background'); return; }
+    const md = document.getElementById('md_' + id);
     const { error } = await sb.rpc('update_memo_text', {
       p_memo: id, p_background: bg, p_request_text: document.getElementById('mr_' + id).value,
+      p_memo_date: md && md.value ? md.value : null,
     });
     if (error) toast(errMsg(error)); else { toast('บันทึก Memo แล้ว'); viewClaim(claim.id); }
   }));
@@ -597,7 +615,7 @@ function detailFields(code) {
       ['guest_from', 'มาจาก', 'text', false],
       ['country', 'ประเทศ', 'text', false],
       ['job_ref', 'Ref. Job #', 'text', false],
-      ['purpose', 'วัตถุประสงค์ในการเลี้ยงรับรอง', 'textarea', true],
+      ['purpose', 'วัตถุประสงค์ในการเลี้ยงรับรอง', 'suggest', true],
     ];
     case 'GIFT': return [
       ['guest_name', 'ผู้รับของขวัญ (1 ลูกค้าต่อ 1 รายการ)', 'text', true],
@@ -605,7 +623,7 @@ function detailFields(code) {
       ['venue', 'ร้านที่ซื้อ', 'text', true],
       ['event_date', 'วันที่ให้ของขวัญ', 'date', true],
       ['job_ref', 'Ref. Job #', 'text', false],
-      ['purpose', 'โอกาส / วัตถุประสงค์', 'textarea', true],
+      ['purpose', 'โอกาส / วัตถุประสงค์', 'suggest', true],
     ];
     // หัวข้ออื่นไม่มีแบบฟอร์มเฉพาะ (ขึ้นในใบปะหน้าเป็นรายละเอียด + ยอดเงินเท่านั้น)
     default: return [];
@@ -619,11 +637,12 @@ const TRIP_FIELDS = [
   ['km', 'ระยะทางรวม (กม.)', 'number'],
 ];
 const OVERSEAS_TRAVEL = ['TRANSPORT', 'PER_DIEM', 'HOTEL', 'TRAVEL_FOOD'];
+const SAME_DAY = ['ENTERTAIN', 'GIFT'];   // วันที่ใบเสร็จ = วันที่เลี้ยงรับรอง / วันที่ให้ของขวัญ
 
 // สิ่งที่ต้องแนบของรายการนี้ (ใช้ทั้งแสดงผลและตรวจก่อนบันทึก)
 function itemNeeds(d) {
-  const needProof = (d.receipt_type !== 'tax_invoice' && !(d.category_code === 'PHONE' && d.receipt_type === 'e_tax'))
-    || ['card', 'easypass'].includes(d.details.pay);
+  // ไม่ใช่ใบกำกับภาษีเต็มรูป (ตัวจริง) → ต้องแนบหลักฐานการจ่ายทุกครั้ง ไม่ว่าจะจ่ายด้วยวิธีไหน
+  const needProof = d.receipt_type !== 'tax_invoice';
   return {
     proof: needProof,
     map: d.category_code === 'GAS',
@@ -631,6 +650,24 @@ function itemNeeds(d) {
     substituteForm: d.receipt_type === 'substitute'
       || (['ENTERTAIN', 'GIFT'].includes(d.category_code) && ['receipt', 'cash_bill'].includes(d.receipt_type)),
   };
+}
+
+// วัตถุประสงค์ที่เคยกรอก (ของเจ้าของใบเบิก) ใหม่สุดก่อน ไม่ซ้ำ
+const purposeCache = {};
+async function loadPurposeSuggestions(empId) {
+  if (purposeCache[empId]) return purposeCache[empId];
+  const { data } = await sb.from('claim_items')
+    .select('details, created_at, claim:claims!inner(employee_id)')
+    .eq('claim.employee_id', empId).in('category_code', ['ENTERTAIN', 'GIFT'])
+    .order('created_at', { ascending: false }).limit(200);
+  const seen = new Set();
+  const list = [];
+  (data || []).forEach((r) => {
+    const t = String((r.details || {}).purpose || '').trim();
+    if (t && !seen.has(t)) { seen.add(t); list.push(t); }
+  });
+  purposeCache[empId] = list.slice(0, 40);
+  return purposeCache[empId];
 }
 
 function openItemForm(D, item, prefill) {
@@ -642,7 +679,7 @@ function openItemForm(D, item, prefill) {
   const have = (kind) => item && atts.some((a) => a.item_id === item.id && a.kind === kind);
 
   const draft = prefill ? { ...prefill, details: { ...prefill.details } } : item ? {
-    category_code: item.category_code, gl_code: item.gl_code || '', description: item.description,
+    category_code: item.category_code, gl_code: item.gl_code || '', cost_center: item.cost_center || '', description: item.description,
     receipt_date: item.receipt_date || '', receipt_no: item.receipt_no || '', receipt_type: item.receipt_type || 'tax_invoice',
     is_overseas: item.is_overseas, currency: item.currency, amount_foreign: item.amount_foreign ?? '',
     fx_rate: item.fx_rate ?? '', fx_source: item.fx_source || 'BOT', amount_thb: item.amount_thb,
@@ -660,6 +697,7 @@ function openItemForm(D, item, prefill) {
       <h3 style="margin-top:0">${item ? 'แก้ไขรายการ' : prefill ? 'เพิ่มรายการ (คัดลอกจากรายการเดิม)' : 'เพิ่มรายการ'}</h3>
       ${prefill ? '<div class="note">ข้อมูลลูกค้าและรายละเอียดคัดลอกมาให้แล้ว ใส่วันที่ ยอดเงิน และแนบใบเสร็จใหม่</div>' : ''}
       <div id="ifBody"></div>
+      <datalist id="dl_d_purpose"></datalist>
       <div id="ifFiles"></div>
       <div id="ifWarn"></div>
       <div class="actions">
@@ -678,6 +716,10 @@ function openItemForm(D, item, prefill) {
         opts.map((o) => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}" ${String(v) === String(value) ? 'selected' : ''}>${esc(l)}</option>`; }).join('')}</select>`;
     }
     if (type === 'textarea') return `<label for="${id}">${esc(label)}${r}</label><textarea id="${id}">${esc(value)}</textarea>`;
+    if (type === 'suggest') {
+      return `<label for="${id}">${esc(label)}${r}</label><input id="${id}" type="text" list="dl_${id}" value="${esc(value)}" autocomplete="off">
+        <p class="hint">พิมพ์ใหม่ หรือแตะช่องเพื่อเลือกข้อความที่เคยกรอก</p>`;
+    }
     const im = type === 'number' ? ' inputmode="decimal" step="any"' : '';
     return `<label for="${id}">${esc(label)}${r}</label><input id="${id}" type="${type}" value="${esc(value)}"${im}>`;
   }
@@ -690,7 +732,7 @@ function openItemForm(D, item, prefill) {
     if (c === 'GAS') return '<p class="hint">ใช้ยอดตามใบกำกับภาษีเต็มรูปของปั๊ม และแนบแผนที่เส้นทางทุกครั้ง</p>';
     if (c === 'PHONE') return '<p class="hint">เบิกได้เดือนละครั้ง ใบกำกับเป็นชื่อพนักงานได้ · เกินวงเงิน (เช่น roaming) ต้องแนบ Memo ขออนุมัติเดินทางต่างประเทศ</p>';
     if (c === 'GIFT') return '<p class="hint">1 รายการต่อ 1 ลูกค้า · ใบเสร็จไม่ควรเกิน 2,000 บาทต่อใบ · หักจากงบ Entertain</p>';
-    if (c === 'EXPRESSWAY') return '<p class="hint">ค่าทางด่วนไม่มีวงเงิน ระบบจะสร้าง Memo ให้ทุกครั้ง · ใช้ Easy Pass ต้องแนบ Statement</p>';
+    if (c === 'EXPRESSWAY') return '<p class="hint">ค่าทางด่วนไม่มีวงเงิน ระบบจะสร้าง Memo ให้ทุกครั้ง · ถ้าไม่มีใบกำกับภาษีเต็มรูป (เช่น Easy Pass) ต้องแนบ Statement</p>';
     if (c === 'FITNESS') return '<p class="hint">สิทธิ์ 1,200 บาท/เดือน (เกินสิทธิ์ระบบตัดยอดให้อัตโนมัติ)</p>';
     if (c === 'GLASSES') return '<p class="hint">สิทธิ์ 1,500 บาท/ปี · คอนแทคเลนส์เบิกไม่ได้ (เกินสิทธิ์ระบบตัดยอดให้อัตโนมัติ)</p>';
     return '';
@@ -699,12 +741,17 @@ function openItemForm(D, item, prefill) {
   function glHtml() {
     const cat = catOf(draft.category_code);
     if (!cat) return '';
-    if (draft.is_overseas && OVERSEAS_TRAVEL.includes(draft.category_code)) return '<p class="hint">GL 710020022 ค่าเดินทางต่างประเทศ (กำหนดโดยระบบ)</p>';
-    if (cat.gl_locked) return `<p class="hint">GL ${esc(cat.default_gl)} (กำหนดโดยระบบ)</p>`;
-    if (!cat.gl_required) return '';
-    return field('f_gl', 'GL Code', 'select', draft.gl_code, true,
-      [['', '— เลือก GL Code —'], ...S.refs.gls.map((g) => [g.code, `${g.code} ${g.name}`])]);
+    const glDefault = draft.is_overseas && OVERSEAS_TRAVEL.includes(draft.category_code) ? '710020022' : (cat.default_gl || '');
+    if (!draft.gl_code) draft.gl_code = glDefault;
+    if (!draft.cost_center) draft.cost_center = (D.emp && D.emp.cost_center) || '01SALESC';
+    const ccList = S.refs.ccs.length ? S.refs.ccs : [{ code: draft.cost_center }];
+    return `<div class="row">
+      <div>${field('f_gl', 'Account Code (GL)', 'select', draft.gl_code, !!cat.gl_required,
+        [['', '— ไม่ระบุ —'], ...S.refs.gls.map((g) => [g.code, `${g.code} ${g.name}`])])}</div>
+      <div>${field('f_cc', 'Cost Center', 'select', draft.cost_center, true,
+        ccList.map((c) => [c.code, c.name ? `${c.code} ${c.name}` : c.code]))}</div></div>`;
   }
+
 
   function render() {
     const c = draft.category_code;
@@ -715,8 +762,8 @@ function openItemForm(D, item, prefill) {
     html += hint();
     html += glHtml();
     if (!['ENTERTAIN', 'GIFT'].includes(c)) html += field('f_desc', 'รายละเอียด (DESCRIPTION)', 'text', draft.description, true);
-    html += `<div class="row"><div>${field('f_rdate', 'วันที่ในใบเสร็จ', 'date', draft.receipt_date, true)}</div>
-             <div>${field('f_rno', 'เลขที่ใบเสร็จ', 'text', draft.receipt_no, lump)}</div></div>`;
+    // เลี้ยงรับรอง/ของขวัญ: วันที่ใบเสร็จ = วันที่เลี้ยงรับรอง (กรอกในข้อมูลเพิ่มเติม) / เลขที่ใบเสร็จใช้เฉพาะฟิตเนสจ่ายก้อน
+    if (!SAME_DAY.includes(c)) html += field('f_rdate', 'วันที่ในใบเสร็จ', 'date', draft.receipt_date, true);
     html += `<div class="row"><div>${field('f_rtype', 'ประเภทหลักฐาน', 'select', draft.receipt_type, true, RECEIPT_TYPES)}</div>
              <div>${field('f_pay', 'จ่ายโดย', 'select', d.pay || 'transfer', true, PAY_METHODS.filter((p) => p[0] !== 'easypass' || c === 'EXPRESSWAY'))}</div></div>`;
     if (itemNeeds(draft).company) {
@@ -745,6 +792,7 @@ function openItemForm(D, item, prefill) {
       if (lump) {
         html += `<div class="row"><div>${field('d_lump_total', 'ยอดที่จ่ายทั้งก้อน (บาท)', 'number', d.lump_total ?? '', true)}</div>
           <div>${field('d_lump_months', 'แบ่งเบิกกี่เดือน', 'number', d.lump_months ?? '12', true)}</div></div>
+          ${field('f_rno', 'เลขที่ใบเสร็จ (ใช้นับว่าเบิกไปกี่เดือนแล้ว)', 'text', draft.receipt_no, true)}
           <p class="hint">ใช้ใบเสร็จใบเดิมเบิกได้ทุกเดือนจนครบจำนวนเดือน (ใส่เลขที่ใบเสร็จให้ตรงกันทุกครั้ง)</p>`;
       }
     }
@@ -793,9 +841,10 @@ function openItemForm(D, item, prefill) {
   function readForm() {
     draft.category_code = val('f_cat') ?? draft.category_code;
     draft.gl_code = val('f_gl') ?? draft.gl_code;
+    draft.cost_center = val('f_cc') ?? draft.cost_center;
     draft.description = val('f_desc') ?? draft.description ?? '';
-    draft.receipt_date = val('f_rdate') ?? '';
-    draft.receipt_no = val('f_rno') ?? '';
+    draft.receipt_date = val('f_rdate') ?? draft.receipt_date ?? '';
+    draft.receipt_no = val('f_rno') ?? (draft.category_code === 'FITNESS' && draft.details.lump ? draft.receipt_no : '');
     draft.receipt_type = val('f_rtype') ?? draft.receipt_type;
     draft.details.pay = val('f_pay') ?? draft.details.pay;
     if (checked('f_company') !== undefined) draft.details.company_ok = checked('f_company');
@@ -810,6 +859,7 @@ function openItemForm(D, item, prefill) {
     }
     draft.amount_thb = val('f_amt') ?? draft.amount_thb;
     detailFields(draft.category_code).forEach(([k]) => { const v = val('d_' + k); if (v !== undefined) draft.details[k] = v; });
+    if (SAME_DAY.includes(draft.category_code)) draft.receipt_date = draft.details.event_date || '';
     ['car_plate', 'lump_total', 'lump_months'].forEach((k) => { const v = val('d_' + k); if (v !== undefined) draft.details[k] = v; });
     draft.details.trips = draft.details.trips.map((t, i) => {
       const o = {};
@@ -837,7 +887,7 @@ function openItemForm(D, item, prefill) {
     const out = [];
     const cat = catOf(val('f_cat'));
     const amt = num(val('f_amt'));
-    const rdate = val('f_rdate');
+    const rdate = val('f_rdate') || val('d_event_date');
     const lump = checked('f_lump');
     if (cat && cat.max_per_receipt && amt && amt > Number(cat.max_per_receipt)) {
       out.push(`${cat.name}: ใบเสร็จเกิน ${money(cat.max_per_receipt)} บาท ต้องแจ้งหัวหน้าและบัญชีถึงสาเหตุก่อน`);
@@ -853,11 +903,17 @@ function openItemForm(D, item, prefill) {
   }
 
   render();
+  loadPurposeSuggestions(claim.employee_id).then((list) => {
+    const dl = document.getElementById('dl_d_purpose');
+    if (dl) dl.innerHTML = list.map((t) => `<option value="${esc(t)}"></option>`).join('');
+  });
 
   body.addEventListener('change', (e) => {
     const id = e.target.id;
     if (['f_cat', 'f_ovs', 'f_rtype', 'f_pay', 'f_lump'].includes(id)) {
       readForm();
+      if (id === 'f_cat') { const k = catOf(draft.category_code); draft.gl_code = (k && k.default_gl) || ''; }
+      if (id === 'f_ovs' && draft.is_overseas && OVERSEAS_TRAVEL.includes(draft.category_code)) draft.gl_code = '710020022';
       if (id === 'f_cat' && draft.category_code === 'GAS' && !draft.details.car_plate) draft.details.car_plate = (D.emp && D.emp.car_plate) || '';
       render();
     } else {
@@ -892,10 +948,11 @@ function openItemForm(D, item, prefill) {
       draft.description = `ของขวัญลูกค้า ${draft.details.guest_company || ''}${draft.details.purpose ? ' (' + draft.details.purpose + ')' : ''}`.trim();
     }
     if (!draft.description.trim()) problems.push('รายละเอียด');
-    if (!draft.receipt_date) problems.push('วันที่ในใบเสร็จ');
+    if (!draft.receipt_date) problems.push(SAME_DAY.includes(c) ? 'วันที่เลี้ยงรับรอง / วันที่ให้ของขวัญ' : 'วันที่ในใบเสร็จ');
     const amount = num(draft.amount_thb);
     if (!amount || amount <= 0) problems.push('จำนวนเงิน');
-    if (cat && cat.gl_required && !cat.gl_locked && !(draft.is_overseas && OVERSEAS_TRAVEL.includes(c)) && !draft.gl_code) problems.push('GL Code');
+    if (cat && cat.gl_required && !draft.gl_code) problems.push('Account Code (GL)');
+    if (!draft.cost_center) problems.push('Cost Center');
     if (n.company && !draft.details.company_ok) problems.push('ยืนยันใบเสร็จในนามบริษัท');
     detailFields(c).forEach(([, l, , req], i) => {
       const k = detailFields(c)[i][0];
@@ -906,7 +963,7 @@ function openItemForm(D, item, prefill) {
       if (!draft.details.trips.length) problems.push('เที่ยวรถอย่างน้อย 1 เที่ยว');
       draft.details.trips.forEach((t, i) => { if (!t.date || !t.purpose || !t.km) problems.push(`เที่ยวที่ ${i + 1}: วันที่ / เพื่อปฏิบัติงาน / ระยะทาง`); });
     }
-    if (c === 'FITNESS' && draft.details.lump && (!num(draft.details.lump_total) || !num(draft.details.lump_months) || !draft.receipt_no.trim())) {
+    if (c === 'FITNESS' && draft.details.lump && (!num(draft.details.lump_total) || !num(draft.details.lump_months) || !(draft.receipt_no || '').trim())) {
       problems.push('ยอดก้อน / จำนวนเดือน / เลขที่ใบเสร็จ');
     }
     if (draft.details.pay === 'cash' && draft.receipt_type !== 'tax_invoice') problems.push('จ่ายเงินสดต้องเป็นใบกำกับภาษีเต็มรูป');
@@ -931,9 +988,10 @@ function openItemForm(D, item, prefill) {
       claim_id: claim.id,
       category_code: c,
       gl_code: draft.gl_code || null,
+      cost_center: draft.cost_center || null,
       description: draft.description.trim(),
       receipt_date: draft.receipt_date || null,
-      receipt_no: draft.receipt_no.trim() || null,
+      receipt_no: (c === 'FITNESS' && draft.details.lump) ? (draft.receipt_no || '').trim() || null : null,
       receipt_type: draft.receipt_type || null,
       is_overseas: !!draft.is_overseas,
       currency: draft.is_overseas ? draft.currency : 'THB',
@@ -964,6 +1022,7 @@ function openItemForm(D, item, prefill) {
         btn.textContent = `กำลังอัปโหลดไฟล์ ${i + 1}/${jobs.length}…`;
         await uploadFile(claim, itemId, jobs[i][1], jobs[i][0], i);
       }
+      delete purposeCache[claim.employee_id];
       toast('บันทึกรายการแล้ว');
       viewClaim(claim.id);
     } catch (err) {
@@ -1115,6 +1174,15 @@ function bindDecide(claim) {
 // ---------------------------------------------------------------------
 // Memo (หน้าตาตามแบบฟอร์ม MEMORANDUM ของบริษัท)
 // ---------------------------------------------------------------------
+// วันเลี้ยงรับรองที่เร็วที่สุดของลูกค้าใน Memo (วันที่ Memo ห้ามเกินวันนี้)
+function memoMaxDate(m, items) {
+  const key = String(m.memo_kind || '').replace(/^ENTERTAIN:/, '');
+  const norm = (it) => String((it.details || {}).guest_company || '').toLowerCase().replace(/\s+/g, '') || it.id;
+  const dates = (items || []).filter((it) => ['ENTERTAIN', 'GIFT'].includes(it.category_code) && norm(it) === key)
+    .map((it) => it.receipt_date).filter(Boolean).sort();
+  return dates[0] || '';
+}
+
 const EN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const memoDate = (iso) => { if (!iso) return '-'; const [y, m, d] = iso.slice(0, 10).split('-'); return `${d}-${EN_MONTHS[+m - 1]}-${y}`; };
 
@@ -1187,7 +1255,7 @@ function memoDocHTML(m, emp, forPrint, sigs) {
 function printMemo(m, emp) {
   const w = window.open('', '_blank');
   if (!w) { toast('เบราว์เซอร์บล็อกหน้าต่างใหม่ กรุณาอนุญาต pop-up'); return; }
-  const css = new URL('style.css?v=13', location.href).href;
+  const css = new URL('style.css?v=16', location.href).href;
   w.document.write(`<!doctype html><html lang="th"><head><meta charset="utf-8">
     <title>${esc(m.memo_no || 'Memo')}</title>
     <link href="${DOC_FONTS}" rel="stylesheet">
@@ -1213,7 +1281,7 @@ function copyPrefill(it) {
       back_from: t.back_from, back_to: t.back_to, km: t.km }));
   }
   return {
-    category_code: it.category_code, gl_code: it.gl_code || '', description: it.description,
+    category_code: it.category_code, gl_code: it.gl_code || '', cost_center: it.cost_center || '', description: it.description,
     receipt_date: '', receipt_no: '', receipt_type: it.receipt_type || 'tax_invoice',
     is_overseas: !!it.is_overseas, currency: it.currency || 'USD', amount_foreign: '', fx_rate: '',
     fx_source: it.fx_source || 'BOT', amount_thb: '', details: d,
@@ -1224,7 +1292,7 @@ async function viewHistory() {
   $app.innerHTML = `<p class="muted center pad">กำลังโหลด…</p>`;
   const owners = [S.profile, ...S.delegates.filter((x) => x.id !== S.profile.id)];
   const { data, error } = await sb.from('claim_items')
-    .select('id, category_code, description, amount_thb, receipt_date, receipt_type, details, is_overseas, currency, fx_source, gl_code, created_at, claim:claims!inner(id, ref_no, status, claim_month, employee_id)')
+    .select('id, category_code, description, amount_thb, receipt_date, receipt_type, details, is_overseas, currency, fx_source, gl_code, cost_center, created_at, claim:claims!inner(id, ref_no, status, claim_month, employee_id)')
     .in('claim.employee_id', owners.map((o) => o.id))
     .order('created_at', { ascending: false }).limit(300);
   if (error) { $app.innerHTML = `<div class="note err">${esc(errMsg(error))}</div>`; return; }
@@ -1268,37 +1336,46 @@ async function viewHistory() {
   document.getElementById('hCat').addEventListener('change', draw);
   document.getElementById('hQ').addEventListener('input', draw);
 
-  list.addEventListener('click', async (e) => {
+  list.addEventListener('click', (e) => {
     const id = e.target.dataset && e.target.dataset.copy;
     if (!id) return;
     const it = all.find((x) => x.id === id);
-    const boxEl = document.getElementById('cb_' + id);
-    const owner = it.claim.employee_id;
-    const { data: drafts } = await sb.from('claims').select('id, ref_no, project, claim_month')
-      .eq('employee_id', owner).in('status', ['draft', 'returned']).order('created_at', { ascending: false });
-    const thisMonth = monthStart(bkkToday());
-    boxEl.innerHTML = `<label for="tg_${id}">คัดลอกไปที่</label>
-      <select id="tg_${id}">
-        <option value="new">สร้างใบเบิกใหม่ (เดือน${esc(monthLabel(thisMonth))})</option>
-        ${(drafts || []).map((c) => `<option value="${c.id}">${esc(c.ref_no)} · ${esc(c.project || 'ใบเบิก')} (ร่าง)</option>`).join('')}
-      </select>
-      <div class="actions"><button class="btn" type="button" id="go_${id}">คัดลอกแล้วแก้ตัวเลข</button></div>`;
-    document.getElementById('go_' + id).addEventListener('click', async (ev) => {
-      ev.target.disabled = true;
-      let target = document.getElementById('tg_' + id).value;
-      if (target === 'new') {
-        const k = catOf(it.category_code);
-        const { data: c, error: err } = await sb.from('claims').insert({
-          employee_id: owner, claim_month: thisMonth,
-          project: `${k ? k.name : 'ใบเบิก'}${customerOf(it) ? ' ' + customerOf(it) : ''}`.slice(0, 120),
-          pay_to: owner === S.profile.id ? S.profile.full_name : ownerName(owner),
-        }).select('id').single();
-        if (err) { toast(errMsg(err)); ev.target.disabled = false; return; }
-        target = c.id;
-      }
-      S.pendingCopy = { claimId: target, prefill: copyPrefill(it) };
-      location.hash = `#/claim/${target}`;
-    });
+    showCopyTarget(it, it.claim.employee_id, document.getElementById('cb_' + id), null);
+  });
+}
+
+// เลือกปลายทางของการคัดลอกรายการ: ใบร่างที่มีอยู่ / สร้างใบใหม่เดือนนี้ แล้วเปิดฟอร์มที่กรอกไว้ให้
+async function showCopyTarget(it, owner, boxEl, currentClaimId) {
+  const { data: drafts } = await sb.from('claims').select('id, ref_no, project, claim_month')
+    .eq('employee_id', owner).in('status', ['draft', 'returned']).order('created_at', { ascending: false });
+  const thisMonth = monthStart(bkkToday());
+  const id = it.id;
+  const opts = (drafts || []).map((c) => `<option value="${c.id}" ${c.id === currentClaimId ? 'selected' : ''}>${esc(c.ref_no)} · ${esc(c.project || 'ใบเบิก')}${c.id === currentClaimId ? ' (ใบนี้)' : ' (ร่าง)'}</option>`).join('');
+  boxEl.innerHTML = `<label for="tg_${id}">คัดลอกไปที่</label>
+    <select id="tg_${id}">${opts}
+      <option value="new" ${opts ? '' : 'selected'}>สร้างใบเบิกใหม่ (เดือน${esc(monthLabel(thisMonth))})</option>
+    </select>
+    <div class="actions">
+      <button class="btn" type="button" id="go_${id}">คัดลอกแล้วแก้ตัวเลข</button>
+      <button class="btn ghost" type="button" id="nogo_${id}">ยกเลิก</button>
+    </div>`;
+  document.getElementById('nogo_' + id).addEventListener('click', () => { boxEl.innerHTML = ''; });
+  document.getElementById('go_' + id).addEventListener('click', async (ev) => {
+    ev.target.disabled = true;
+    let target = document.getElementById('tg_' + id).value;
+    if (target === 'new') {
+      const k = catOf(it.category_code);
+      const ownerName = owner === S.profile.id ? S.profile.full_name : ((S.delegates.find((d) => d.id === owner) || {}).full_name || null);
+      const { data: c, error: err } = await sb.from('claims').insert({
+        employee_id: owner, claim_month: thisMonth,
+        project: `${k ? k.name : 'ใบเบิก'}${customerOf(it) ? ' ' + customerOf(it) : ''}`.slice(0, 120),
+        pay_to: ownerName,
+      }).select('id').single();
+      if (err) { toast(errMsg(err)); ev.target.disabled = false; return; }
+      target = c.id;
+    }
+    S.pendingCopy = { claimId: target, prefill: copyPrefill(it) };
+    if (location.hash === `#/claim/${target}`) viewClaim(target); else location.hash = `#/claim/${target}`;
   });
 }
 
@@ -1313,7 +1390,7 @@ async function copyWholeClaim(D) {
   const rows = items.map((it, n) => {
     const p = copyPrefill(it);
     return {
-      claim_id: c.id, line_no: n + 1, category_code: p.category_code, gl_code: p.gl_code || null,
+      claim_id: c.id, line_no: n + 1, category_code: p.category_code, gl_code: p.gl_code || null, cost_center: p.cost_center || null,
       description: p.description, receipt_type: p.receipt_type, is_overseas: p.is_overseas,
       currency: it.currency, amount_foreign: it.amount_foreign, fx_rate: it.fx_rate, fx_source: it.fx_source,
       amount_thb: it.amount_thb, details: { ...p.details, trips: (it.details && it.details.trips) ? p.details.trips.map((t, i) => ({ ...t, fuel: it.details.trips[i].fuel, liters: it.details.trips[i].liters })) : undefined },
