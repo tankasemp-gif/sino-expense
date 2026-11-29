@@ -138,14 +138,14 @@ function docEntertain(D, it, sig) {
     <div class="sign-block">
       <p>ลงชื่อ ${sigLine(sig.emp)} ผู้ขออนุมัติ</p>
       <p class="paren">( ${fill(emp.name_en || emp.full_name, 'w40')} )</p>
-      <p>ตำแหน่ง ${fill(emp.title_en || emp.position_title, 'w40')}</p>
+      <p class="pos">ตำแหน่ง ${fill(emp.title_en || emp.position_title, 'w40')}</p>
     </div>
     <hr class="thick">
     <div class="sign-block">
       ${ap.signedOnline ? onlineMark(claim.approved_at) : ''}
       <p>ลงชื่อ ${sigLine(ap.signedOnline ? sig.svp : null)} ผู้อนุมัติ</p>
       <p class="paren">( ${fill(ap.name, 'w40')} )</p>
-      <p>ตำแหน่ง ${fill(ap.title, 'w40')}</p>
+      <p class="pos">ตำแหน่ง ${fill(ap.title, 'w40')}</p>
     </div>
   </section>`;
 }
@@ -340,7 +340,7 @@ async function openClaimDocs(D) {
   D.memos.filter((m) => !['EXPRESSWAY', 'GAS'].includes(m.memo_kind) && !(m.item_id && entItems.some((it) => it.id === m.item_id)))
     .forEach((m) => { if (!placed.has(`No. ${m.memo_no}`)) pages.push(memoPage(m)); });
 
-  const css = new URL('style.css?v=19', location.href).href;
+  const css = new URL('style.css?v=20', location.href).href;
   w.document.open();
   w.document.write(`<!doctype html><html lang="th"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">

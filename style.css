@@ -227,7 +227,8 @@ input[readonly] { background: var(--paper); color: var(--ink-soft); }
 /* ช่องลงชื่อ: ความกว้างคงที่ ทุกบรรทัดยาวเท่ากัน ไม่หดตามความยาวชื่อ */
 .doc-page .sign-block p { display: flex; align-items: flex-end; gap: 6px; margin: 12px 0; white-space: nowrap; }
 .doc-page .sign-block p .fill { flex: 1; min-width: 0; text-align: center; }
-.doc-page .sign-block p.paren { padding-left: 40px; padding-right: 60px; }
+.doc-page .sign-block p.paren { padding-left: 30px; padding-right: 40px; }
+.doc-page .sign-block p.pos { padding-right: 100px; }   /* เส้นตำแหน่งสั้นกว่าเส้นชื่อด้านบน */
 .sign-block p { margin: 6px 0; }
 hr.thick { border: 0; border-top: 3px solid #000; margin: 24px 0; }
 /* Ent-Gas (ตามแบบฟอร์ม Ent-Gas 2023: TH Sarabun ทั้งหน้า) */
