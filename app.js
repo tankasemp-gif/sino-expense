@@ -129,7 +129,7 @@ function showTop(on) {
 function queueQuery(withRows) {
   const sts = queueStatuses();
   const cols = withRows
-    ? 'id, ref_no, claim_month, route, project, status, total_amount, max_item_amount, memo_required, submitted_at, employee:profiles!claims_employee_id_fkey(full_name, emp_code)'
+    ? 'id, ref_no, claim_month, route, project, status, total_amount, max_item_amount, memo_required, submitted_at, employee:profiles!claims_employee_id_fkey(full_name, emp_code), items:claim_items(count), memos(count)'
     : 'id';
   let q = sb.from('claims')
     .select(cols, withRows ? undefined : { count: 'exact', head: true })
@@ -164,6 +164,7 @@ async function route() {
   if (!S.profile) { const ok = await loadMe(); if (!ok) return; }
   showTop(true);
   window.scrollTo(0, 0);
+  $app.classList.remove('wide');
   const m = h.match(/^#\/claim\/([0-9a-f-]{36})$/);
   if (h === '#/new') return viewNew();
   if (h === '#/me') return viewMe();
@@ -389,6 +390,7 @@ async function viewClaim(id) {
     (['pending_accounting', 'pending_payment'].includes(claim.status) && role === 'accounting'));
   const canAddMemo = canActFor(claim.employee_id) && ['pending_approval', 'pending_ceo', 'pending_fhr', 'pending_hr', 'pending_accounting'].includes(claim.status);
   const claimFiles = atts.filter((a) => !a.item_id);
+  if (!mine) { renderApproverView(D, canAct); return; }   // ผู้อนุมัติ: มุมมองตาราง
   const hasCover = items.some((it) => !isEntertainSet(it));   // เลี้ยงรับรอง/ของขวัญ ไม่ใช้ใบปะหน้า
 
   const fileLinks = (itemId) => atts.filter((a) => a.item_id === itemId).map((a) =>
@@ -1156,6 +1158,7 @@ async function uploadFile(claim, itemId, file, kind, idx) {
 // หน้ารอดำเนินการ (SVP / CEO / HR / บัญชี)
 // ---------------------------------------------------------------------
 async function viewApprove() {
+  $app.classList.add('wide');
   $app.innerHTML = `<p class="muted center pad">กำลังโหลด…</p>`;
   const { data, error } = await queueQuery(true);
   if (error) { $app.innerHTML = `<div class="note err">${esc(errMsg(error))}</div>`; return; }
@@ -1163,14 +1166,20 @@ async function viewApprove() {
   const groups = queueStatuses().map((st) => {
     const mine = list.filter((c) => c.status === st);
     const rows = mine.map((c) => `
-      <li><a href="#/claim/${c.id}">
-        <span><b>${esc(c.employee ? c.employee.full_name : '-')}</b></span>
-        <span class="amt">${money(c.total_amount)}</span>
-        <span class="small muted"><span class="ref">${esc(c.ref_no)}</span> ${esc(monthLabel(c.claim_month))} · ${esc(c.project || ROUTE_LABEL[c.route])}</span>
-        <span class="small">${c.memo_required ? '<span class="chip wait">ต้องมี Memo</span>' : ''}${Number(c.max_item_amount) > 10000 ? ' <span class="chip">เกิน 10,000</span>' : ''}</span>
-      </a></li>`).join('');
+      <tr class="link" data-href="#/claim/${c.id}" tabindex="0">
+        <td><b>${esc(c.employee ? c.employee.full_name : '-')}</b></td>
+        <td class="nowrap"><span class="ref">${esc(c.ref_no)}</span></td>
+        <td class="nowrap">${esc(monthLabel(c.claim_month))}</td>
+        <td class="c">${c.items && c.items[0] ? c.items[0].count : ''}</td>
+        <td class="r nowrap"><b>${money(c.total_amount)}</b></td>
+        <td class="c">${c.memos && c.memos[0] && c.memos[0].count ? `<span class="chip wait">${c.memos[0].count}</span>` : '–'}</td>
+        <td class="c">${Number(c.max_item_amount) > 10000 ? '<span class="chip">เกิน 10,000</span>' : ''}</td>
+        <td class="nowrap small muted">${c.submitted_at ? fmtDateTime(c.submitted_at) : ''}</td>
+      </tr>`).join('');
     return `<h2>${esc(STATUS[st][0])} <span class="muted small">(${mine.length})</span></h2>
-      <section class="panel">${rows ? `<ul class="list">${rows}</ul>` : '<div class="empty">ไม่มีรายการ</div>'}</section>`;
+      ${rows ? `<div class="tbl-wrap"><table class="tbl">
+        <thead><tr><th>ผู้ขอเบิก</th><th>ใบเบิก</th><th>เดือน</th><th>รายการ</th><th class="r">ยอดรวม</th><th>Memo</th><th></th><th>ยื่นเมื่อ</th></tr></thead>
+        <tbody>${rows}</tbody></table></div>` : '<section class="panel"><div class="empty">ไม่มีรายการ</div></section>'}`;
   }).join('');
   let cancelled = '';
   if (['svp', 'admin'].includes(S.profile.role)) {
@@ -1187,8 +1196,15 @@ async function viewApprove() {
           <span>${chip('cancelled')}</span></a></li>`).join('')}</ul></section>`;
     }
   }
-  $app.innerHTML = `<h1>${S.profile.role === 'admin' ? 'ใบเบิกที่ค้างอยู่' : 'รอดำเนินการ'}</h1>${groups}${cancelled}
+  $app.innerHTML = `<h1>${S.profile.role === 'admin' ? 'ใบเบิกที่ค้างอยู่' : 'รอดำเนินการ'}</h1>
+    <p class="muted small" style="margin-top:-8px">กดที่แถวเพื่อเปิดใบเบิก</p>${groups}${cancelled}
     ${S.profile.role === 'admin' ? '<p class="hint">admin ดูได้อย่างเดียว การอนุมัติต้องใช้บัญชีของผู้อนุมัติแต่ละขั้น</p>' : ''}`;
+  labelTables($app);
+  $app.querySelectorAll('tr.link').forEach((tr) => {
+    const go = () => { location.hash = tr.dataset.href; };
+    tr.addEventListener('click', go);
+    tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+  });
 }
 
 function decidePanel(claim, memos) {
@@ -1338,7 +1354,7 @@ function memoDocHTML(m, emp, forPrint, sigs) {
 function printMemo(m, emp) {
   const w = window.open('', '_blank');
   if (!w) { toast('เบราว์เซอร์บล็อกหน้าต่างใหม่ กรุณาอนุญาต pop-up'); return; }
-  const css = new URL('style.css?v=23', location.href).href;
+  const css = new URL('style.css?v=24', location.href).href;
   w.document.write(`<!doctype html><html lang="th"><head><meta charset="utf-8">
     <title>${esc(m.memo_no || 'Memo')}</title>
     <link href="${DOC_FONTS}" rel="stylesheet">
@@ -1625,6 +1641,106 @@ async function viewCustomers() {
       box.innerHTML = `<div class="note err">${esc(errMsg(err))}</div>`;
     }
   });
+}
+
+// ---------------------------------------------------------------------
+// มุมมองผู้อนุมัติ (SVP / CEO / HR / บัญชี): ตารางอ่านง่าย กดดูไฟล์และเอกสารได้
+// ---------------------------------------------------------------------
+// มือถือ: ใส่ชื่อคอลัมน์ให้ทุกช่อง เพื่อแสดงตารางเป็นการ์ดทีละแถว
+function labelTables(root) {
+  root.querySelectorAll('table.tbl').forEach((t) => {
+    const heads = [...t.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+    t.querySelectorAll('tbody tr').forEach((tr) => {
+      [...tr.children].forEach((td, i) => { if (heads[i]) td.setAttribute('data-label', heads[i]); });
+    });
+  });
+}
+
+function renderApproverView(D, canAct) {
+  $app.classList.add('wide');
+  const { claim, emp, memos, items, atts, urls, logs } = D;
+  const cat = (c) => { const k = catOf(c); return k ? k.name : c; };
+  const fileLinks = (itemId) => atts.filter((a) => a.item_id === itemId).map((a) =>
+    `<a href="${esc(urls[a.file_path] || '#')}" target="_blank" rel="noopener">${esc({ receipt: 'ใบเสร็จ', payment_proof: 'สลิป', map: 'แผนที่', statement: 'Statement' }[a.kind] || 'ไฟล์')}</a>`).join(' · ');
+  const memoOfItem = (it) => memos.find((m) => m.item_id === it.id || (String(m.memo_kind || '').startsWith('ENTERTAIN:')
+    && String((it.details || {}).guest_company || '').toLowerCase().replace(/\s+/g, '') === String(m.memo_kind).slice(10)));
+  const memoTotal = memos.reduce((t, m) => t + Number(m.amount_requested || 0), 0);
+  const over10k = items.filter((it) => Number(it.amount_thb) > 10000).length;
+  const claimFiles = atts.filter((a) => !a.item_id);
+
+  const rows = items.map((it) => {
+    const d = it.details || {};
+    const who = [d.guest_company, d.guest_name].filter(Boolean).join(' · ');
+    const m = memoOfItem(it);
+    return `<tr class="${Number(it.amount_thb) > 10000 ? 'hi' : ''}">
+      <td class="c">${it.line_no}</td>
+      <td>${esc(cat(it.category_code))}</td>
+      <td>${who ? `<b>${esc(who)}</b><br>` : ''}<span class="muted">${esc(d.venue || it.description || '')}</span></td>
+      <td class="c nowrap">${fmtDate(it.receipt_date)}</td>
+      <td class="r nowrap"><b>${money(it.amount_thb)}</b></td>
+      <td class="nowrap">${fileLinks(it.id) || '<span class="muted">–</span>'}</td>
+      <td class="c">${m ? '<span class="chip wait">Memo</span>' : ''}</td>
+    </tr>`;
+  }).join('');
+
+  const memoRows = memos.map((m) => `<tr>
+      <td class="nowrap">${esc(m.memo_no || 'ร่าง')}</td>
+      <td>${esc(m.subject || '')}${m.memo_kind && String(m.memo_kind).startsWith('ENTERTAIN:') ? `<br><span class="muted">${esc(m.background ? m.background.slice(0, 60) + (m.background.length > 60 ? '…' : '') : '')}</span>` : ''}</td>
+      <td class="c nowrap">${m.memo_date ? fmtDate(m.memo_date) : '–'}</td>
+      <td class="r nowrap"><b>${money(m.amount_requested)}</b></td>
+      <td class="c"><button class="text-btn" type="button" data-viewmemo="${m.id}">ดู Memo</button></td>
+    </tr>`).join('');
+
+  $app.innerHTML = `
+    <p><a href="#/approve" class="text-btn">‹ รายการรอดำเนินการ</a></p>
+    <div class="apv-head">
+      <div>
+        <div><span class="ref">${esc(claim.ref_no)}</span> ${chip(claim.status)}</div>
+        <h1 style="margin:6px 0 2px">${esc(emp.full_name || '-')}</h1>
+        <div class="muted small">${esc(emp.position_title || '')} · เดือน${esc(monthLabel(claim.claim_month))}${claim.submitted_at ? ` · ยื่นเมื่อ ${fmtDateTime(claim.submitted_at)}` : ''}</div>
+      </div>
+      <button class="btn ghost" type="button" id="dlDocs">ดูเอกสารทั้งชุด</button>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi"><span>ยอดรวม</span><b>${money(claim.total_amount)}</b></div>
+      <div class="kpi"><span>รายการ</span><b>${items.length}</b></div>
+      <div class="kpi ${memos.length ? 'warn' : ''}"><span>Memo เกินวงเงิน</span><b>${memos.length ? `${memos.length} ฉบับ · ${money(memoTotal)}` : '–'}</b></div>
+      <div class="kpi ${over10k ? 'warn' : ''}"><span>รายการเกิน 10,000</span><b>${over10k || '–'}</b></div>
+    </div>
+
+    ${claim.status === 'returned' && claim.return_note ? `<div class="note err"><b>ส่งกลับแก้ไข:</b> ${esc(claim.return_note)}</div>` : ''}
+    ${claim.status === 'cancelled' ? `<div class="note err"><b>ยกเลิกแล้ว:</b> ${esc(claim.cancel_reason || '')}</div>` : ''}
+    ${claim.check_notes ? `<div class="note warn">${esc(claim.check_notes)}</div>` : ''}
+
+    <h2>รายการ</h2>
+    <div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th>#</th><th>ประเภท</th><th>ลูกค้า / สถานที่</th><th>วันที่</th><th class="r">ยอด (บาท)</th><th>หลักฐาน</th><th></th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="7" class="c muted">ไม่มีรายการ</td></tr>'}</tbody>
+      <tfoot><tr><td colspan="4" class="r">รวม</td><td class="r nowrap"><b>${money(claim.total_amount)}</b></td><td colspan="2"></td></tr></tfoot>
+    </table></div>
+    <p class="hint">แถวสีเหลือง = รายการเกิน 10,000 บาท (CEO ต้องเซนในบันทึกเลี้ยงรับรอง) · กดชื่อไฟล์เพื่อดูใบเสร็จ</p>
+
+    ${memos.length ? `<h2>Memo ขออนุมัติเกินวงเงิน</h2>
+    <div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th>เลขที่</th><th>เรื่อง</th><th>วันที่</th><th class="r">ยอดที่ขอ</th><th></th></tr></thead>
+      <tbody>${memoRows}</tbody>
+    </table></div>` : ''}
+
+    ${claimFiles.length ? `<h2>ไฟล์แนบของใบเบิก</h2><p>${claimFiles.map((a) => `<a href="${esc(urls[a.file_path] || '#')}" target="_blank" rel="noopener">${esc(kindLabel(a.kind))}: ${esc(a.file_name || '')}</a>`).join('<br>')}</p>` : ''}
+
+    ${canAct ? decidePanel(claim, memos) : ''}
+
+    <details class="apv-log"><summary>ประวัติ (${logs.length})</summary>
+      <ul class="log">${logs.map((l) => `<li>${fmtDateTime(l.created_at)} — ${l.action === 'create' ? 'สร้างใบเบิก' : esc((STATUS[l.to_status] || [l.to_status])[0])}${l.note ? `<div class="small muted">${esc(l.note)}</div>` : ''}</li>`).join('')}</ul>
+    </details>`;
+
+  labelTables($app);
+  if (canAct) bindDecide(claim);
+  document.getElementById('dlDocs').addEventListener('click', () => openClaimDocs(D));
+  $app.querySelectorAll('[data-viewmemo]').forEach((b) => b.addEventListener('click', () => {
+    printMemo(memos.find((m) => m.id === b.dataset.viewmemo), emp);
+  }));
 }
 
 // ---------------------------------------------------------------------

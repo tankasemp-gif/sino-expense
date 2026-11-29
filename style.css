@@ -49,6 +49,7 @@ body {
 .link-btn { background: none; border: 0; color: inherit; font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; padding: 4px; }
 
 .wrap { max-width: 680px; margin: 0 auto; padding: 16px; }
+.wrap.wide { max-width: 1000px; }
 .pad { padding: 24px 0; }
 .center { text-align: center; }
 .muted { color: var(--ink-soft); }
@@ -154,6 +155,45 @@ input[readonly] { background: var(--paper); color: var(--ink-soft); }
 .hside { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .hside .btn { min-height: 36px; padding: 6px 12px; }
 .copybox:not(:empty) { margin-top: 8px; padding: 8px 12px; border: 1px dashed var(--line); border-radius: 8px; }
+
+/* ฐานข้อมูลลูกค้า */
+.cu-row { padding: 10px 0; }
+.cu-row.off { opacity: .5; }
+.row4 { display: grid; grid-template-columns: 2fr 1.4fr 1fr 1fr; gap: 6px; }
+.row4 input { min-height: 38px; padding: 6px 8px; font-size: 14px; }
+@media (max-width: 560px) { .row4 { grid-template-columns: 1fr 1fr; } }
+
+/* ตาราง (มุมมองผู้อนุมัติ) */
+.tbl-wrap { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 8px; }
+.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
+.tbl th { text-align: left; font-weight: 600; font-size: 13px; color: var(--ink-soft); background: var(--paper); padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.tbl td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tbl tbody tr:last-child td { border-bottom: 0; }
+.tbl tfoot td { border-top: 2px solid var(--ink); border-bottom: 0; }
+.tbl .c { text-align: center; } .tbl .r { text-align: right; } .tbl .nowrap { white-space: nowrap; }
+.tbl tr.hi td { background: var(--amber-soft); }
+.tbl tr.link { cursor: pointer; }
+.tbl tr.link:hover td, .tbl tr.link:focus td { background: var(--blue-soft); }
+.tbl a { color: var(--blue); }
+.apv-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+.kpi { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; }
+.kpi span { display: block; font-size: 12px; color: var(--ink-soft); }
+.kpi b { font-size: 17px; font-variant-numeric: tabular-nums; }
+.kpi.warn { border-color: var(--amber); background: var(--amber-soft); }
+.apv-log { margin-top: 16px; font-size: 14px; }
+.apv-log summary { cursor: pointer; color: var(--blue); }
+@media (max-width: 560px) { .kpis { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 640px) {
+  .tbl thead { display: none; }
+  .tbl, .tbl tbody, .tbl tfoot, .tbl tr, .tbl td { display: block; width: 100%; }
+  .tbl tr { border-bottom: 1px solid var(--line); padding: 8px 2px; }
+  .tbl tbody tr:last-child { border-bottom: 0; }
+  .tbl td { border: 0 !important; padding: 3px 10px; text-align: right !important; white-space: normal !important; overflow: hidden; }
+  .tbl td[data-label]::before { content: attr(data-label); float: left; margin-right: 12px; color: var(--ink-soft); font-size: 12px; line-height: 1.9; }
+  .tbl td[data-label=""]::before { content: none; }
+  .tbl td:empty { display: none; }
+}
 
 /* แผงอนุมัติ */
 .decide { border: 2px solid var(--blue); }
