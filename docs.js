@@ -49,6 +49,10 @@ const companyHead = () => `
     </div>
   </div>`;
 
+// เลข Ref ของระบบบนเอกสาร: ปิดไว้ช่วงทดลองใช้ (เปลี่ยนเป็น true เมื่อพร้อมให้บัญชีใช้อ้างอิง)
+const SHOW_REF = false;
+const refTag = (claim) => (SHOW_REF ? `<div class="doc-ref">Ref. ${esc(claim.ref_no)}</div>` : '');
+
 const fill = (v, cls) => `<span class="fill ${cls || ''}">${esc(v ?? '') || '&nbsp;'}</span>`;
 const sigImg = (url) => (url ? `<img class="sig-img" src="${esc(url)}" alt="">` : '');
 const sigLine = (url, cls) => `<span class="fill ${cls || 'w40'} sigfill">${sigImg(url) || '&nbsp;'}</span>`;
@@ -69,7 +73,7 @@ function docRequisition(D, items, budgets, sig) {
   });
   while (rows.length < 8) rows.push('<tr><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td></tr>');
   return `<section class="doc-page doc-req">
-    <div class="doc-ref">Ref. ${esc(claim.ref_no)}</div>
+    ${refTag(claim)}
     <p class="c b">SINO LOGISTICS CORPORATION&nbsp; PUBLIC COMPANY LIMITED</p>
     <p class="c b">CHEQUE / CASH REQUISITION</p>
     <p class="r"><b>DATE</b> ${fill(dmy(bkkDate(claim.submitted_at)))}</p>
@@ -121,7 +125,7 @@ function docEntertain(D, it, sig) {
   const box = (kind, label) => `<span class="box">${d.kind === kind ? 'x' : '&nbsp;'}</span>&nbsp; ${label}`;
   const ap = entertainApprover(D, it);
   return `<section class="doc-page doc-ent">
-    <div class="doc-ref">Ref. ${esc(claim.ref_no)} / รายการที่ ${it.line_no}</div>
+    ${refTag(claim)}
     ${companyHead()}
     <h2 class="c">บันทึกขออนุมัติเลี้ยงรับรอง</h2>
     <p class="r">วันที่ ${fill(dd, 'w8')} / ${fill(m, 'w8')} / ${fill(y, 'w12')}</p>
@@ -172,7 +176,7 @@ function docGas(D, gasItems, sig) {
   const sub = bkkDate(claim.submitted_at);
   const [sy, sm, sd] = sub ? sub.split('-') : ['', '', ''];
   return `<section class="doc-page doc-gas">
-    <div class="doc-ref">Ref. ${esc(claim.ref_no)}</div>
+    ${refTag(claim)}
     <div class="gas-head">
       <img class="gas-logo" src="${LOGO_URL()}" alt="SINO Logistics Corporation">
       <div>SINO Logistics Corporation Public Company Limited<br>
@@ -240,7 +244,7 @@ function docOverseas(D, items, sig) {
       + `<tr><td colspan="5" class="r">รวม${esc(cat ? cat.name : code)}</td><td class="r b">${money(sub)}</td></tr>`;
   }).join('');
   return `<section class="doc-page doc-sub">
-    <div class="doc-ref">Ref. ${esc(claim.ref_no)}</div>
+    ${refTag(claim)}
     ${companyHead()}
     <h2 class="c">สรุปค่าใช้จ่ายเดินทางต่างประเทศ</h2>
     <p>ชื่อ ${fill(emp.full_name, 'w30')}&emsp;ตำแหน่ง ${fill(emp.position_title, 'w20')}&emsp;เดือน ${fill(monthLabel(claim.claim_month), 'w15')}</p>
@@ -266,7 +270,7 @@ function docSubstitute(D, subItems, sig) {
     <td class="r">${money(it.amount_thb)}</td><td>${esc(it.receipt_no || '')}</td></tr>`);
   while (rows.length < 12) rows.push('<tr><td>&nbsp;</td><td></td><td></td><td></td></tr>');
   return `<section class="doc-page doc-sub">
-    <div class="doc-ref">Ref. ${esc(claim.ref_no)}</div>
+    ${refTag(claim)}
     ${companyHead()}
     <h2 class="c">ใบรับรองแทนใบเสร็จรับเงิน</h2>
     <p>ร้าน ${fill('', 'w60')} (ผู้ซื้อ/ผู้ให้บริการ)</p>
@@ -340,7 +344,7 @@ async function openClaimDocs(D) {
   D.memos.filter((m) => !['EXPRESSWAY', 'GAS'].includes(m.memo_kind) && !(m.item_id && entItems.some((it) => it.id === m.item_id)))
     .forEach((m) => { if (!placed.has(`No. ${m.memo_no}`)) pages.push(memoPage(m)); });
 
-  const css = new URL('style.css?v=20', location.href).href;
+  const css = new URL('style.css?v=22', location.href).href;
   w.document.open();
   w.document.write(`<!doctype html><html lang="th"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -348,9 +352,9 @@ async function openClaimDocs(D) {
     <link href="${DOC_FONTS}" rel="stylesheet">
     <link rel="stylesheet" href="${css}"></head>
     <body class="print-page">
-      <div class="print-bar">เอกสาร ${pages.length} หน้า · เขียนเลข ${esc(D.claim.ref_no)} ที่มุมล่างขวาของใบเสร็จทุกใบ · ส่งตัวจริงภายในวันที่ 2 ของเดือนถัดไป
+      <div class="print-bar">เอกสาร ${pages.length} หน้า · ส่งตัวจริงภายในวันที่ 2 ของเดือนถัดไป
         <button onclick="window.print()">พิมพ์ / บันทึก PDF</button></div>
-      <div class="print-ref">Ref. ${esc(D.claim.ref_no)}</div>
+      ${SHOW_REF ? `<div class="print-ref">Ref. ${esc(D.claim.ref_no)}</div>` : ''}
       ${pages.join('')}
     </body></html>`);
   w.document.close();
