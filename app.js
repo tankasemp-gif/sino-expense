@@ -252,7 +252,7 @@ async function viewHome() {
 
   const [bud, claims] = await Promise.all([
     sb.rpc('budget_summary', { p_employee: uid, p_month: thisMonth }),
-    sb.from('claims').select('id, ref_no, claim_month, route, project, status, total_amount, created_at, employee_id, employee:profiles!claims_employee_id_fkey(full_name)')
+    sb.from('claims').select('id, ref_no, claim_month, route, project, status, total_amount, created_at, employee_id, employee:profiles!claims_employee_id_fkey(full_name), items:claim_items(category_code, details), memos(count)')
       .or([`employee_id.eq.${uid}`, `created_by.eq.${uid}`,
         ...(S.delegates.length ? [`employee_id.in.(${S.delegates.map((d) => d.id).join(',')})`] : [])].join(',')).order('created_at', { ascending: false }).limit(50),
   ]);
@@ -277,25 +277,39 @@ async function viewHome() {
       <p class="hint">นับเฉพาะใบเบิกที่ยื่นแล้ว · Memo ที่อนุมัติจะเพิ่มวงเงินของเดือนนั้น</p>`;
   }
 
-  const rows = (claims.data || []).map((c) => `
-    <li><a href="#/claim/${c.id}">
-      <span><span class="ref">${esc(c.ref_no)}</span></span>
-      <span class="amt">${money(c.total_amount)}</span>
-      <span class="small muted">${esc(monthLabel(c.claim_month))} · ${esc(c.project || 'ใบเบิก')}${c.employee_id !== uid ? ` · ทำแทน ${esc(c.employee ? c.employee.full_name : '')}` : ''}</span>
-      <span>${chip(c.status)}</span>
-    </a></li>`).join('');
+  const anyDelegated = (claims.data || []).some((c) => c.employee_id !== uid);
+  const rows = (claims.data || []).map((c) => {
+    const its = c.items || [];
+    const custs = [...new Set(its.map((it) => (it.details || {}).guest_company).filter(Boolean))];
+    const what = c.project || claimTitle(its);
+    const memoN = c.memos && c.memos[0] ? c.memos[0].count : 0;
+    return `<tr class="link" data-href="#/claim/${c.id}" tabindex="0">
+      <td class="nowrap"><span class="ref">${esc(c.ref_no)}</span></td>
+      <td class="nowrap">${esc(monthLabel(c.claim_month))}</td>
+      ${anyDelegated ? `<td>${esc(c.employee ? c.employee.full_name : '')}</td>` : ''}
+      <td>${esc(what)}${custs.length ? `<br><span class="muted small">${esc(custs.slice(0, 3).join(', '))}${custs.length > 3 ? ` +${custs.length - 3}` : ''}</span>` : ''}</td>
+      <td class="c">${its.length}</td>
+      <td class="c">${memoN ? `<span class="chip wait">${memoN}</span>` : '–'}</td>
+      <td class="r nowrap"><b>${money(c.total_amount)}</b></td>
+      <td class="c">${chip(c.status)}</td>
+    </tr>`;
+  }).join('');
+  const table = rows ? `<div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th>ใบเบิก</th><th>เดือน</th>${anyDelegated ? '<th>เจ้าของ</th>' : ''}<th>เรื่อง / ลูกค้า</th><th>รายการ</th><th>Memo</th><th class="r">ยอดรวม</th><th>สถานะ</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>` : '<section class="panel"><div class="empty">ยังไม่มีใบเบิก กด "สร้างใบเบิกใหม่" เพื่อเริ่ม</div></section>';
+  $app.classList.add('wide');
 
   $app.innerHTML = `
     <h1>สวัสดี ${esc(S.profile.full_name || '')}</h1>
-    <section class="panel">
+    ${S.profile.level_code ? `<section class="panel">
       <h3 style="margin-top:0">วงเงินเดือน${esc(monthLabel(thisMonth))}</h3>
       ${budHtml}
-    </section>
+    </section>` : ''}
     <a class="btn block" href="#/new">สร้างใบเบิกใหม่</a>
     <h2>ใบเบิกของฉัน</h2>
-    <section class="panel">
-      ${rows ? `<ul class="list">${rows}</ul>` : `<div class="empty">ยังไม่มีใบเบิก กด "สร้างใบเบิกใหม่" เพื่อเริ่ม</div>`}
-    </section>`;
+    <p class="muted small" style="margin-top:-6px">กดที่แถวเพื่อเปิดใบเบิก</p>
+    ${table}`;
+  bindRowLinks($app);
 }
 
 // ---------------------------------------------------------------------
@@ -1354,7 +1368,7 @@ function memoDocHTML(m, emp, forPrint, sigs) {
 function printMemo(m, emp) {
   const w = window.open('', '_blank');
   if (!w) { toast('เบราว์เซอร์บล็อกหน้าต่างใหม่ กรุณาอนุญาต pop-up'); return; }
-  const css = new URL('style.css?v=24', location.href).href;
+  const css = new URL('style.css?v=25', location.href).href;
   w.document.write(`<!doctype html><html lang="th"><head><meta charset="utf-8">
     <title>${esc(m.memo_no || 'Memo')}</title>
     <link href="${DOC_FONTS}" rel="stylesheet">
@@ -1409,7 +1423,9 @@ async function viewHistory() {
         <div><label for="hQ">ค้นหา (ลูกค้า / รายละเอียด)</label><input id="hQ" placeholder="เช่น SIAM MITRPOL"></div>
       </div>
     </section>
+    <section class="panel decide" id="copyPanel" hidden></section>
     <div id="hList"></div>`;
+  $app.classList.add('wide');
 
   const list = document.getElementById('hList');
   function draw() {
@@ -1417,19 +1433,22 @@ async function viewHistory() {
     const q = document.getElementById('hQ').value.trim().toLowerCase();
     const rows = all.filter((it) => (!cat || it.category_code === cat)
       && (!q || `${customerOf(it)} ${it.description}`.toLowerCase().includes(q)));
-    list.innerHTML = rows.length ? `<section class="panel"><ul class="list hist">${rows.map((it) => {
-      const k = catOf(it.category_code);
-      return `<li><div class="hrow">
-        <div>
-          <span class="chip">${esc(k ? k.name : it.category_code)}</span>
-          ${customerOf(it) ? `<b> ${esc(customerOf(it))}</b>` : ''}
-          <div>${esc(it.description)}</div>
-          <div class="small muted">${fmtDate(it.receipt_date)} · <a href="#/claim/${it.claim.id}">${esc(it.claim.ref_no)}</a> · ${esc((STATUS[it.claim.status] || [it.claim.status])[0])}${it.claim.employee_id !== S.profile.id ? ` · ${esc(ownerName(it.claim.employee_id))}` : ''}</div>
-        </div>
-        <div class="hside"><span class="amt">${money(it.amount_thb)}</span>
-          <button class="btn ghost" type="button" data-copy="${it.id}">คัดลอก</button></div>
-      </div><div class="copybox" id="cb_${it.id}"></div></li>`;
-    }).join('')}</ul></section>` : '<div class="panel empty">ไม่พบรายการ</div>';
+    list.innerHTML = rows.length ? `<div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th>ประเภท</th><th>ลูกค้า</th><th>รายละเอียด</th><th>วันที่</th><th class="r">ยอด</th><th>ใบเบิก</th>${owners.length > 1 ? '<th>เจ้าของ</th>' : ''}<th></th></tr></thead>
+      <tbody>${rows.map((it) => {
+        const k = catOf(it.category_code);
+        return `<tr>
+          <td>${esc(k ? k.name : it.category_code)}</td>
+          <td><b>${esc(customerOf(it) || '–')}</b></td>
+          <td class="muted">${esc((it.details || {}).venue || it.description || '')}</td>
+          <td class="nowrap">${fmtDate(it.receipt_date)}</td>
+          <td class="r nowrap"><b>${money(it.amount_thb)}</b></td>
+          <td class="nowrap"><a href="#/claim/${it.claim.id}">${esc(it.claim.ref_no)}</a><br><span class="small muted">${esc((STATUS[it.claim.status] || [it.claim.status])[0])}</span></td>
+          ${owners.length > 1 ? `<td>${esc(ownerName(it.claim.employee_id))}</td>` : ''}
+          <td class="c"><button class="btn ghost sm" type="button" data-copy="${it.id}">คัดลอก</button></td>
+        </tr>`;
+      }).join('')}</tbody></table></div>` : '<div class="panel empty">ไม่พบรายการ</div>';
+    labelTables(list);
   }
   draw();
   document.getElementById('hCat').addEventListener('change', draw);
@@ -1439,7 +1458,11 @@ async function viewHistory() {
     const id = e.target.dataset && e.target.dataset.copy;
     if (!id) return;
     const it = all.find((x) => x.id === id);
-    showCopyTarget(it, it.claim.employee_id, document.getElementById('cb_' + id), null);
+    const panel = document.getElementById('copyPanel');
+    panel.hidden = false;
+    panel.innerHTML = `<h3 style="margin-top:0">คัดลอก: ${esc(customerOf(it) || it.description)} · ${money(it.amount_thb)}</h3><div id="cpBody"></div>`;
+    showCopyTarget(it, it.claim.employee_id, document.getElementById('cpBody'), null);
+    panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
   });
 }
 
@@ -1458,7 +1481,10 @@ async function showCopyTarget(it, owner, boxEl, currentClaimId) {
       <button class="btn" type="button" id="go_${id}">คัดลอกแล้วแก้ตัวเลข</button>
       <button class="btn ghost" type="button" id="nogo_${id}">ยกเลิก</button>
     </div>`;
-  document.getElementById('nogo_' + id).addEventListener('click', () => { boxEl.innerHTML = ''; });
+  document.getElementById('nogo_' + id).addEventListener('click', () => {
+    boxEl.innerHTML = '';
+    const cp = boxEl.closest('#copyPanel'); if (cp) cp.hidden = true;
+  });
   document.getElementById('go_' + id).addEventListener('click', async (ev) => {
     ev.target.disabled = true;
     let target = document.getElementById('tg_' + id).value;
@@ -1646,6 +1672,16 @@ async function viewCustomers() {
 // ---------------------------------------------------------------------
 // มุมมองผู้อนุมัติ (SVP / CEO / HR / บัญชี): ตารางอ่านง่าย กดดูไฟล์และเอกสารได้
 // ---------------------------------------------------------------------
+// แถวตารางที่กดแล้วเปิดหน้า (data-href)
+function bindRowLinks(root) {
+  labelTables(root);
+  root.querySelectorAll('tr.link').forEach((tr) => {
+    const go = (e) => { if (e.target.closest('a, button, select, input')) return; location.hash = tr.dataset.href; };
+    tr.addEventListener('click', go);
+    tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(e); });
+  });
+}
+
 // มือถือ: ใส่ชื่อคอลัมน์ให้ทุกช่อง เพื่อแสดงตารางเป็นการ์ดทีละแถว
 function labelTables(root) {
   root.querySelectorAll('table.tbl').forEach((t) => {

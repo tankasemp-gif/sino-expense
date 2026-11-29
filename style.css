@@ -175,6 +175,7 @@ input[readonly] { background: var(--paper); color: var(--ink-soft); }
 .tbl tr.link { cursor: pointer; }
 .tbl tr.link:hover td, .tbl tr.link:focus td { background: var(--blue-soft); }
 .tbl a { color: var(--blue); }
+.btn.sm { min-height: 34px; padding: 4px 12px; font-size: 14px; }
 .apv-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
 .kpi { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; }
