@@ -319,6 +319,28 @@ hr.thick { border: 0; border-top: 3px solid #000; margin: 24px 0; }
 .doc-req { font-size: 10.5pt; }
 .memo-doc { font-size: 11pt; }
 
+/* บันทึกขออนุมัติเลี้ยงรับรอง: วางตำแหน่งตามต้นฉบับ (A4 595 × 842 pt) */
+.doc-page.doc-ent { padding: 0; max-width: none; width: 595.3pt; }
+.ent-abs { position: relative; width: 595.3pt; height: 841.5pt; overflow: hidden; background: #fff;
+  font-family: 'Sarabun', 'TH Sarabun New', sans-serif; font-size: 12pt; line-height: 16pt; color: #000; }
+.ent-abs .ea { position: absolute; white-space: nowrap; transform: scaleX(.77); transform-origin: left top; }
+/* Sarabun กว้างกว่า TH Sarabun New ที่ความสูงเท่ากัน → บีบแนวนอนให้ความยาวบรรทัดเท่าต้นฉบับ */
+.ent-abs .ea.lh { font-size: 8.2pt; line-height: 12pt; }
+.ent-abs .ea.lh sup { font-size: 70%; line-height: 0; }
+.ent-abs .ea.b { font-weight: 700; }
+.ent-abs .ea.title { text-align: center; font-size: 15pt; line-height: 20pt; transform-origin: 305pt top; }
+.ent-abs .ea.lh { transform: scaleX(.8); }
+.ent-abs .ef { position: absolute; height: 16pt; border-bottom: 1.2pt dotted #000; text-align: left; overflow: hidden; }
+.ent-abs .ef span { display: block; margin-top: -2.5pt; padding-left: 10pt; font-family: Tahoma, 'Sarabun', sans-serif; font-size: 8.6pt; line-height: 13pt; white-space: nowrap; }
+.ent-abs .ef.ctr span { padding-left: 0; text-align: center; }
+.ent-abs .eb { position: absolute; width: 15pt; height: 15pt; border: 0.9pt solid #000; border-radius: 2.5pt;
+  text-align: center; font-family: Tahoma, sans-serif; font-size: 9pt; line-height: 14pt; }
+.ent-abs .eline { position: absolute; height: 2.4pt; background: #000; }
+.ent-abs .elogo { position: absolute; height: auto; }
+.ent-abs .es { position: absolute; height: 30pt; object-fit: contain; }
+.ent-abs .eonline .online { font-size: 8pt; }
+.ent-abs .doc-ref { bottom: 10pt; right: 20pt; }
+
 /* ใบปะหน้า: ช่อง HR เล็กๆ (สวัสดิการ) / ใบสรุปต่างประเทศ */
 .print-ref { display: none; }
 .hr-mini { font-size: 8pt; text-align: right; margin-top: 2px; color: #333; }
@@ -356,12 +378,13 @@ hr.thick { border: 0; border-top: 3px solid #000; margin: 24px 0; }
 
 /* การพิมพ์ (ต้องอยู่ท้ายไฟล์) */
 @media print {
-  @page { size: A4; margin: 12mm; }
+  @page { size: A4; margin: 0; }
   body.print-page { padding: 0; }
   .print-bar { display: none !important; }
   .doc-page .doc-ref { display: none; }
   .print-ref { display: block !important; position: fixed; bottom: 0; right: 0; font-size: 9px; color: #444; border: 1px solid #999; padding: 0 6px; background: #fff; }
   .print-page .memo-doc { border: 0; padding: 0 1px; overflow: visible; }
-  .doc-page { border: 0; margin: 0; padding: 0 3px; max-width: none; break-after: page; page-break-after: always; }
+  .doc-page { border: 0; margin: 0; padding: 12mm; max-width: none; break-after: page; page-break-after: always; }
   .doc-page:last-child { break-after: auto; page-break-after: auto; }
+  .doc-page.doc-ent { padding: 0; width: auto; }
 }

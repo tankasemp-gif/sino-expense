@@ -116,42 +116,72 @@ function entertainApprover(D, it) {
   return { name: a.name || '', title: a.title || '', signedOnline };
 }
 
-// 2) บันทึกขออนุมัติเลี้ยงรับรอง
+// 2) บันทึกขออนุมัติเลี้ยงรับรอง — วางตำแหน่งตามไฟล์ต้นฉบับ (หน่วย pt บนกระดาษ A4 595 × 842)
 function docEntertain(D, it, sig) {
   const { claim, emp } = D;
   const d = it.details || {};
   const sub = bkkDate(claim.submitted_at);
   const [y, m, dd] = sub ? sub.split('-') : ['', '', ''];
-  const box = (kind, label) => `<span class="box">${d.kind === kind ? 'x' : '&nbsp;'}</span>&nbsp; ${label}`;
   const ap = entertainApprover(D, it);
-  return `<section class="doc-page doc-ent">
+  const T = 0;     // ชดเชยระยะจากขอบบนของบรรทัดถึงตัวอักษร
+  // ข้อความ ณ ตำแหน่ง x,y (pt)
+  const t = (x, yy, html, cls = '', w) => `<div class="ea ${cls}" style="left:${x}pt;top:${yy - T}pt;${w ? `width:${w}pt;` : ''}">${html}</div>`;
+  // เส้นจุดไข่ปลาจาก x1 ถึง x2 พร้อมค่าที่กรอก
+  const f = (x1, x2, yy, val, cls = '') => `<div class="ef ${cls}" style="left:${x1}pt;top:${yy - T}pt;width:${x2 - x1}pt;"><span>${val ? esc(val) : '&nbsp;'}</span></div>`;
+  const sigAt = (x1, x2, yy, url) => (url ? `<img class="es" src="${esc(url)}" alt="" style="left:${x1}pt;top:${yy - 26}pt;width:${x2 - x1}pt;">` : '');
+  const box = (x, kind) => `<div class="eb" style="left:${x}pt;top:${318}pt;">${d.kind === kind ? 'x' : ''}</div>`;
+
+  return `<section class="doc-page doc-ent"><div class="ent-abs">
     ${refTag(claim)}
-    ${companyHead()}
-    <h2 class="c">บันทึกขออนุมัติเลี้ยงรับรอง</h2>
-    <p class="r">วันที่ ${fill(dd, 'w8')} / ${fill(m, 'w8')} / ${fill(y, 'w12')}</p>
-    <p>เรื่อง&nbsp; ขออนุมัติเงินค่าเลี้ยงรับรอง</p>
-    <p>เรียน&nbsp; กรรมการผู้จัดการ/กรรมการ</p>
-    <p class="gap">ด้วยข้าพเจ้า ${fill(emp.name_en || emp.full_name, 'w45')} มีความประสงค์ขออนุมัติเงินค่าเลี้ยงรับรอง ดังรายละเอียดต่อไปนี้</p>
-    <p class="boxes">${box('อาหารและเครื่องดื่ม', 'ค่าอาหารและเครื่องดื่ม')}&emsp;&emsp;&emsp;${box('ที่พัก', 'ค่าที่พัก')}&emsp;&emsp;&emsp;${box('อื่นๆ', 'อื่นๆ')} ${fill(it.category_code === 'GIFT' ? 'ค่าของขวัญลูกค้า' : '', 'w30')}</p>
-    <p>ที่ ${fill(d.venue, 'w45')} เพื่อรับรองคุณ ${fill(d.guest_name, 'w30')}</p>
-    <p>บริษัท ${fill(d.guest_company, 'w45')} มาจาก ${fill(d.guest_from, 'w30')}</p>
-    <p>ประเทศ ${fill(d.country, 'w45')} Ref. Job # ${fill(d.job_ref, 'w30')}</p>
-    <p class="ind">วัตถุประสงค์ในการเลี้ยงรับรอง ${fill(d.purpose, 'w60')}</p>
-    <p>ในวันที่ ${fill(dmy(d.event_date), 'w20')}</p>
-    <p class="ind">จึงเรียนมาเพื่อโปรดพิจารณาอนุมัติเงินค่าเลี้ยงรับรองจำนวน ${fill(money(it.amount_thb), 'w20')} บาท</p>
-    <div class="sign-block">
-      <p>ลงชื่อ ${sigLine(sig.emp)} ผู้ขออนุมัติ</p>
-      <p class="paren">( ${fill(emp.name_en || emp.full_name, 'w40')} )</p>
-      <p class="pos">ตำแหน่ง ${fill(emp.title_en || emp.position_title, 'w40')}</p>
-    </div>
-    <hr class="thick">
-    <div class="sign-block">
-      ${ap.signedOnline ? onlineMark(claim.approved_at) : ''}
-      <p>ลงชื่อ ${sigLine(ap.signedOnline ? sig.svp : null)} ผู้อนุมัติ</p>
-      <p class="paren">( ${fill(ap.name, 'w40')} )</p>
-      <p class="pos">ตำแหน่ง ${fill(ap.title, 'w40')}</p>
-    </div>
-  </section>`;
+    <img class="elogo" src="${LOGO_URL()}" alt="SINO Logistics Corporation" style="left:38.5pt;top:33pt;width:72.5pt;">
+    ${t(135.9, 21.7, 'SINO Logistics Corporation Public Company Limited', 'lh b')}
+    ${t(135.9, 38.0, '1011 Supalai Grand Tower 7<sup>th</sup> Floor Unit 05, Rama 3 Road, Chongnonsee, Yannawa, Bangkok, 10120 Thailand', 'lh')}
+    ${t(135.9, 58.2, 'บริษัท ไซโน โลจิสติกส์ คอร์ปอเรชั่น จำกัด (มหาชน)', 'lh')}
+    ${t(135.9, 76.2, '1011 อาคารศุภาลัยแกรนด์ ทาวเวอร์ ชั้น 7 ยูนิต 05 ถนนพระรามสาม แขวงช่องนนทรี เขตยานนาวา กทม. 10120', 'lh')}
+
+    ${t(0, 121.5, 'บันทึกขออนุมัติเลี้ยงรับรอง', 'title', 610)}
+
+    ${t(405.8, 155.2, 'วันที่')}
+    ${f(426, 450, 155.2, dd, 'ctr')}${t(451, 155.2, '/')}
+    ${f(456, 493, 155.2, m, 'ctr')}${t(494, 155.2, '/')}
+    ${f(499, 538.8, 155.2, y, 'ctr')}
+
+    ${t(72, 183.4, 'เรื่อง&nbsp; ขออนุมัติเงินค่าเลี้ยงรับรอง')}
+    ${t(72, 211.5, 'เรียน&nbsp; กรรมการผู้จัดการ/กรรมการ')}
+
+    ${t(72, 267.8, 'ด้วยข้าพเจ้า')}
+    ${f(117, 288, 267.8, emp.name_en || emp.full_name)}
+    ${t(291.4, 267.8, 'มีความประสงค์ขออนุมัติเงินค่าเลี้ยงรับรอง ดังรายละเอียดต่อไปนี้')}
+
+    ${box(80, 'อาหารและเครื่องดื่ม')}${t(108, 320, 'ค่าอาหารและเครื่องดื่ม')}
+    ${box(228, 'ที่พัก')}${t(252.1, 320, 'ค่าที่พัก')}
+    ${box(336, 'อื่นๆ')}${t(360.1, 320, 'อื่นๆ')}
+    ${f(380, 507, 320, it.category_code === 'GIFT' ? 'ค่าของขวัญลูกค้า' : '')}
+
+    ${t(72, 348.2, 'ที่')}${f(81, 296, 348.2, d.venue)}
+    ${t(297, 348.2, 'เพื่อรับรองคุณ')}${f(359, 519.5, 348.2, d.guest_name)}
+
+    ${t(72, 368.2, 'บริษัท')}${f(97, 306, 368.2, d.guest_company)}
+    ${t(307, 368.2, 'มาจาก')}${f(338, 519.5, 368.2, d.guest_from)}
+
+    ${t(72, 388.3, 'ประเทศ')}${f(102, 283.3, 388.3, d.country)}
+    ${t(287, 388.3, 'Ref. Job #')}${f(330, 451, 388.3, d.job_ref)}
+
+    ${t(108, 416.4, 'วัตถุประสงค์ในการเลี้ยงรับรอง')}${f(221, 485.2, 416.4, d.purpose)}
+    ${t(72, 444.5, 'ในวันที่')}${f(100, 182, 444.5, dmy(d.event_date))}
+    ${t(108, 472.7, 'จึงเรียนมาเพื่อโปรดพิจารณาอนุมัติเงินค่าเลี้ยงรับรองจำนวน')}${f(354, 425.6, 472.7, money(it.amount_thb))}${t(428, 472.7, 'บาท')}
+
+    ${t(271.5, 528.8, 'ลงชื่อ')}${f(294, 438, 528.8, '')}${sigAt(294, 438, 528.8, sig.emp)}${t(439, 528.8, 'ผู้ขออนุมัติ')}
+    ${t(289.7, 559.8, '(')}${f(294, 464, 559.8, emp.name_en || emp.full_name, 'ctr')}${t(465, 559.8, ')')}
+    ${t(271.5, 590.9, 'ตำแหน่ง')}${f(303, 482.1, 590.9, emp.title_en || emp.position_title, 'ctr')}
+
+    <div class="eline" style="left:71pt;top:633pt;width:468pt;"></div>
+
+    ${ap.signedOnline ? `<div class="ea eonline" style="left:294pt;top:651pt;">${onlineMark(claim.approved_at)}</div>` : ''}
+    ${t(270.4, 671.9, 'ลงชื่อ')}${f(293, 446, 671.9, '')}${sigAt(293, 446, 671.9, ap.signedOnline ? sig.svp : null)}${t(447, 671.9, 'ผู้อนุมัติ')}
+    ${t(285.2, 702.9, '(')}${f(290, 464, 702.9, ap.name, 'ctr')}${t(465, 702.9, ')')}
+    ${t(270.4, 734.0, 'ตำแหน่ง')}${f(302, 483.4, 734.0, ap.title, 'ctr')}
+  </div></section>`;
 }
 
 // 3) แบบขอเบิกเงินชดเชยกรณีนำรถยนต์ส่วนตัวมาใช้ปฏิบัติงาน (ตามแบบฟอร์ม Ent-Gas 2023)
@@ -344,7 +374,7 @@ async function openClaimDocs(D) {
   D.memos.filter((m) => !['EXPRESSWAY', 'GAS'].includes(m.memo_kind) && !(m.item_id && entItems.some((it) => it.id === m.item_id)))
     .forEach((m) => { if (!placed.has(`No. ${m.memo_no}`)) pages.push(memoPage(m)); });
 
-  const css = new URL('style.css?v=26', location.href).href;
+  const css = new URL('style.css?v=27', location.href).href;
   w.document.open();
   w.document.write(`<!doctype html><html lang="th"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
