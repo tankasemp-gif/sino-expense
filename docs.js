@@ -37,7 +37,7 @@ const dmy = (iso) => { if (!iso) return ''; const [y, m, d] = iso.slice(0, 10).s
 const bkkDate = (ts) => (ts ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date(ts)) : '');
 
 const LOGO_URL = () => new URL('sino-logo.png', location.href).href;
-const DOC_FONTS = 'https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&family=Carlito:wght@400;700&display=swap';
+const DOC_FONTS = 'https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;600;700&family=Carlito:wght@400;700&display=swap';
 const companyHead = () => `
   <div class="doc-letterhead">
     <img class="lh-logo" src="${LOGO_URL()}" alt="SINO Logistics Corporation">
@@ -374,7 +374,7 @@ async function openClaimDocs(D) {
   D.memos.filter((m) => !['EXPRESSWAY', 'GAS'].includes(m.memo_kind) && !(m.item_id && entItems.some((it) => it.id === m.item_id)))
     .forEach((m) => { if (!placed.has(`No. ${m.memo_no}`)) pages.push(memoPage(m)); });
 
-  const css = new URL('style.css?v=27', location.href).href;
+  const css = new URL('style.css?v=29', location.href).href;
   w.document.open();
   w.document.write(`<!doctype html><html lang="th"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -382,6 +382,20 @@ async function openClaimDocs(D) {
     <link href="${DOC_FONTS}" rel="stylesheet">
     <link rel="stylesheet" href="${css}"></head>
     <body class="print-page">
+      <script>
+        // ตรวจว่าเครื่องนี้มีฟอนต์ TH Sarabun New หรือไม่ (ใช้จัดบันทึกเลี้ยงรับรองให้ตรงต้นฉบับ)
+        (function () {
+          try {
+            var c = document.createElement('canvas').getContext('2d');
+            var t = 'ด้วยข้าพเจ้ามีความประสงค์ Sino 1011';
+            c.font = '40px monospace'; var a = c.measureText(t).width;
+            var found = ['"TH Sarabun New"', 'THSarabunNew', '"TH SarabunPSK"'].some(function (f) {
+              c.font = '40px ' + f + ', monospace'; return c.measureText(t).width !== a;
+            });
+            if (found) document.body.classList.add('thsn');
+          } catch (e) { /* ใช้ฟอนต์สำรอง */ }
+        })();
+      </script>
       <div class="print-bar">เอกสาร ${pages.length} หน้า · ส่งตัวจริงภายในวันที่ 2 ของเดือนถัดไป
         <button onclick="window.print()">พิมพ์ / บันทึก PDF</button></div>
       ${SHOW_REF ? `<div class="print-ref">Ref. ${esc(D.claim.ref_no)}</div>` : ''}

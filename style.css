@@ -322,19 +322,31 @@ hr.thick { border: 0; border-top: 3px solid #000; margin: 24px 0; }
 /* บันทึกขออนุมัติเลี้ยงรับรอง: วางตำแหน่งตามต้นฉบับ (A4 595 × 842 pt) */
 .doc-page.doc-ent { padding: 0; max-width: none; width: 595.3pt; }
 .ent-abs { position: relative; width: 595.3pt; height: 841.5pt; overflow: hidden; background: #fff;
-  font-family: 'Sarabun', 'TH Sarabun New', sans-serif; font-size: 12pt; line-height: 16pt; color: #000; }
-.ent-abs .ea { position: absolute; white-space: nowrap; transform: scaleX(.77); transform-origin: left top; }
-/* Sarabun กว้างกว่า TH Sarabun New ที่ความสูงเท่ากัน → บีบแนวนอนให้ความยาวบรรทัดเท่าต้นฉบับ */
+  font-family: 'Sarabun', sans-serif; font-weight: 300; font-size: 9.2pt; line-height: 16pt; color: #000; }
+.ent-abs .ea.title { font-size: 11.8pt; }
+.ent-abs .ea.lh { font-size: 6.8pt; }
+/* เครื่องที่มี TH Sarabun New (ตรวจอัตโนมัติ) → ขนาดเดียวกับต้นฉบับ */
+.thsn .ent-abs, .thsn .ent-abs .ef::before { font-family: 'TH Sarabun New', 'THSarabunNew', sans-serif; font-weight: 400; }
+.thsn .ent-abs { font-size: 14pt; }
+.thsn .ent-abs .ea.title { font-size: 18pt; }
+.thsn .ent-abs .ea.lh { font-size: 10pt; }
+.thsn .ent-abs .ef::before { font-size: 14pt; letter-spacing: 0; top: 0; }
+.ent-abs .ea { position: absolute; white-space: nowrap; }
+/* ฟอนต์: ใช้ TH Sarabun New ที่ติดตั้งในเครื่อง (ฟอนต์เดียวกับต้นฉบับ) ถ้าไม่มีจะใช้ Sarabun ขนาดเล็กลงให้บรรทัดยาวเท่ากัน ไม่บีบตัวอักษร */
 .ent-abs .ea.lh { font-size: 8.2pt; line-height: 12pt; }
 .ent-abs .ea.lh sup { font-size: 70%; line-height: 0; }
 .ent-abs .ea.b { font-weight: 700; }
-.ent-abs .ea.title { text-align: center; font-size: 15pt; line-height: 20pt; transform-origin: 305pt top; }
-.ent-abs .ea.lh { transform: scaleX(.8); }
-.ent-abs .ef { position: absolute; height: 16pt; border-bottom: 1.2pt dotted #000; text-align: left; overflow: hidden; }
-.ent-abs .ef span { display: block; margin-top: -2.5pt; padding-left: 10pt; font-family: Tahoma, 'Sarabun', sans-serif; font-size: 8.6pt; line-height: 13pt; white-space: nowrap; }
+.ent-abs .ea.title { text-align: center; font-size: 15pt; line-height: 20pt; }
+.ent-abs .ef { position: absolute; height: 16pt; text-align: left; overflow: hidden; }
+/* จุดไข่ปลาเป็นตัวอักษร "." แบบเดียวกับต้นฉบับ (คมชัดทุกเครื่องพิมพ์) */
+.ent-abs .ef::before { content: '....................................................................................................................................................................................................';
+  position: absolute; left: 0; top: 2.4pt; font-family: 'Sarabun', sans-serif; font-weight: 300; font-size: 8.5pt; line-height: 16pt;
+  letter-spacing: 0.7pt; white-space: nowrap; }
+.ent-abs .ef span { position: relative; }
+.ent-abs .ef span { display: block; margin-top: -2.8pt; padding-left: 10pt; font-family: Tahoma, 'Sarabun', sans-serif; font-size: 9.6pt; line-height: 13pt; white-space: nowrap; }
 .ent-abs .ef.ctr span { padding-left: 0; text-align: center; }
-.ent-abs .eb { position: absolute; width: 15pt; height: 15pt; border: 0.9pt solid #000; border-radius: 2.5pt;
-  text-align: center; font-family: Tahoma, sans-serif; font-size: 9pt; line-height: 14pt; }
+.ent-abs .eb { position: absolute; width: 17pt; height: 17pt; margin-top: -1.5pt; border: 0.8pt solid #000; border-radius: 1.5pt;
+  text-align: center; font-family: Tahoma, sans-serif; font-size: 9pt; line-height: 16pt; }
 .ent-abs .eline { position: absolute; height: 2.4pt; background: #000; }
 .ent-abs .elogo { position: absolute; height: auto; }
 .ent-abs .es { position: absolute; height: 30pt; object-fit: contain; }
