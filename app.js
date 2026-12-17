@@ -130,7 +130,7 @@ function showTop(on) {
 function queueQuery(withRows) {
   const sts = queueStatuses();
   const cols = withRows
-    ? 'id, ref_no, claim_month, route, project, status, total_amount, max_item_amount, memo_required, submitted_at, employee:profiles!claims_employee_id_fkey(full_name, emp_code), items:claim_items(count), memos(count)'
+    ? 'id, ref_no, claim_month, route, project, status, total_amount, max_item_amount, memo_required, submitted_at, employee:profiles!claims_employee_id_fkey(full_name, emp_code), items:claim_items(count), memos:memos!memos_claim_id_fkey(count)'
     : 'id';
   let q = sb.from('claims')
     .select(cols, withRows ? undefined : { count: 'exact', head: true })
@@ -261,7 +261,7 @@ async function viewHome() {
 
   const [bud, claims] = await Promise.all([
     sb.rpc('budget_summary', { p_employee: uid, p_month: thisMonth }),
-    sb.from('claims').select('id, ref_no, claim_month, route, project, status, total_amount, created_at, employee_id, employee:profiles!claims_employee_id_fkey(full_name), items:claim_items(category_code, details), memos(count)')
+    sb.from('claims').select('id, ref_no, claim_month, route, project, status, total_amount, created_at, employee_id, employee:profiles!claims_employee_id_fkey(full_name), items:claim_items(category_code, details), memos:memos!memos_claim_id_fkey(count)')
       .or([`employee_id.eq.${uid}`, `created_by.eq.${uid}`,
         ...(S.delegates.length ? [`employee_id.in.(${S.delegates.map((d) => d.id).join(',')})`] : [])].join(',')).order('created_at', { ascending: false }).limit(50),
   ]);
@@ -1402,7 +1402,7 @@ async function loadSupervisorCard(empId) {
 function printMemo(m, emp) {
   const w = window.open('', '_blank');
   if (!w) { toast('เบราว์เซอร์บล็อกหน้าต่างใหม่ กรุณาอนุญาต pop-up'); return; }
-  const css = new URL('style.css?v=34', location.href).href;
+  const css = new URL('style.css?v=35', location.href).href;
   w.document.write(`<!doctype html><html lang="th"><head><meta charset="utf-8">
     <title>${esc(m.memo_no || 'Memo')}</title>
     <link href="${DOC_FONTS}" rel="stylesheet">
