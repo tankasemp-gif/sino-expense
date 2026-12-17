@@ -62,41 +62,58 @@ const onlineMark = (ts) => (ts ? `<div class="online">✓ อนุมัติ�
 function docRequisition(D, items, budgets, sig) {
   const { claim, emp } = D;
   const total = items.reduce((t, it) => t + Number(it.amount_thb), 0);
-  const ceo = total > 10000;                                   // ยอดรวมใบปะหน้าเกิน 10,000 → CEO เซน
+  const ceo = total > 10000;                                   // ยอดรวมใบปะหน้าเกิน 10,000 → CEO เซน (เว้นช่องไว้)
   const welfare = items.some((it) => ['FITNESS', 'GLASSES'].includes(it.category_code));
-  const rows = items.map((it, n) => {
+  // วางตำแหน่งตามไฟล์ต้นฉบับ (หน่วย pt บน A4 595 × 842)
+  const X = [34.2, 84.0, 307.5, 390.2, 403.0, 455.7, 508.7];   // เส้นแนวตั้งของตารางรายการ
+  const SX = [34.2, 129.2, 265.0, 390.2, 508.7];               // เส้นแนวตั้งของตารางลงนาม
+  const top = 154.2, headH = 17.8, rowH = 17.9;
+  const nRows = Math.max(9, items.length);
+  const tBottom = top + headH + rowH * nRows;
+  const sHead = tBottom, sMid = sHead + 18, sBottom = sMid + 35.7;
+  const t = (x, y, html, cls = '', w) => `<div class="ra ${cls}" style="left:${x}pt;top:${y}pt;${w != null ? `width:${w}pt;` : ''}">${html}</div>`;
+  const vline = (x, y1, y2, cls = '') => `<div class="rv ${cls}" style="left:${x}pt;top:${y1}pt;height:${y2 - y1}pt;"></div>`;
+  const hline = (x1, x2, y, cls = '') => `<div class="rh ${cls}" style="left:${x1}pt;top:${y}pt;width:${x2 - x1}pt;"></div>`;
+  const under = (x1, x2, y, val, vx) => `<div class="ru" style="left:${x1}pt;top:${y}pt;width:${x2 - x1}pt;"></div>${val ? t(vx, y - 13.5, esc(val), 'val') : ''}`;
+  const proj = claim.project || claimTitle(items);
+
+  let html = '';
+  html += t(0, 50.5, 'SINO LOGISTICS CORPORATION&nbsp; PUBLIC COMPANY LIMITED', 'b title', 616);
+  html += t(0, 77.6, 'CHEQUE / CASH REQUISITION', 'b title', 590);
+  html += t(355.4, 96.8, 'DATE', 'b') + under(379.1, 475.2, 107.6, dmy(bkkDate(claim.submitted_at)), 391);
+  html += t(37, 114.7, 'PAY TO', 'b') + under(68.8, 217.6, 125.5, claim.pay_to || emp.full_name, 82);
+  html += t(37, 132.6, 'PROJECT', 'b') + under(68.8, 216.3, 143.4, proj, 81.2);
+
+  // ตารางรายการ
+  html += hline(X[0], X[3], top, 'thick') + hline(X[4], X[6], top, 'thick');
+  html += hline(X[0], X[3], top + headH, 'thick') + hline(X[4], X[6], top + headH, 'thick');
+  for (let i = 1; i < nRows; i++) html += hline(X[0], X[3], top + headH + rowH * i) + hline(X[4], X[6], top + headH + rowH * i);
+  html += hline(X[0], X[3], tBottom, 'thick') + hline(X[4], X[6], tBottom, 'thick');
+  [X[0], X[3], X[4], X[6]].forEach((x) => { html += vline(x, top, tBottom, 'thick'); });
+  [X[1], X[2], X[5]].forEach((x) => { html += vline(x, top, tBottom); });
+  const hc = (x1, x2, label) => t(x1, top + 4.6, label, 'b th', x2 - x1);
+  html += hc(X[0], X[1], 'ITEM') + hc(X[1], X[2], 'DESCRIPTION') + hc(X[2], X[3], 'AMOUNT (BAHT)') + hc(X[4], X[5], 'BUDGET') + hc(X[5], X[6], 'APPROVE');
+  items.forEach((it, n) => {
+    const y = top + headH + rowH * n + 3.6;
     const cat = catOf(it.category_code);
     const b = cat && cat.budget_type ? budgets[cat.budget_type] : null;
-    return `<tr><td class="c">${n + 1}</td><td>${esc(it.description)}</td>
-      <td class="r">THB ${money(it.amount_thb)}</td><td></td>
-      <td class="r">${b != null ? money(b) : ''}</td><td></td></tr>`;
+    html += t(52.9, y, String(n + 1), 'val');
+    html += t(90.8, y, esc(it.description || (cat ? cat.name : '')), 'val clip', X[2] - 90.8 - 4);
+    html += t(316.5, y, `THB ${money(it.amount_thb)}`, 'val');
+    if (b != null) html += t(X[4] + 4, y, money(b), 'val r', X[5] - X[4] - 8);
   });
-  while (rows.length < 8) rows.push('<tr><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td></tr>');
-  return `<section class="doc-page doc-req">
-    ${refTag(claim)}
-    <p class="c b">SINO LOGISTICS CORPORATION&nbsp; PUBLIC COMPANY LIMITED</p>
-    <p class="c b">CHEQUE / CASH REQUISITION</p>
-    <p class="r"><b>DATE</b> ${fill(dmy(bkkDate(claim.submitted_at)))}</p>
-    <p><b>PAY TO</b> ${fill(claim.pay_to || emp.full_name, 'w60')}</p>
-    <p><b>PROJECT</b> ${fill(claim.project || '', 'w60')}</p>
-    <table class="grid req-items">
-      <colgroup><col style="width:10%"><col style="width:46%"><col style="width:17%"><col style="width:3%"><col style="width:12%"><col style="width:12%"></colgroup>
-      <tr><th>ITEM</th><th>DESCRIPTION</th><th>AMOUNT (BAHT)</th><th></th><th>BUDGET</th><th>APPROVE</th></tr>
-      ${rows.join('')}
-    </table>
-    <table class="grid req-sign">
-      <tr><th>REQUEST BY / DATE</th><th>APPROVE BY /DATE</th><th>PAY BY /DATE</th><th>RECEIVE BY DATE</th></tr>
-      <tr>
-        <td><div class="sig-space">${sigImg(sig.emp)}</div>${esc(emp.full_name || '')}<br><small>${esc(dmy(bkkDate(claim.submitted_at)))}</small></td>
-        <td>${ceo
-          ? '<div class="sig-space"></div>(CEO)<br><small>&nbsp;</small>'
-          : `<div class="sig-space">${sigImg(sig.svp)}${onlineMark(claim.approved_at)}</div>${esc(claim.approved_name || '')}<br><small>${esc(dmy(bkkDate(claim.approved_at)))}</small>`}
-          ${welfare ? '<div class="hr-mini">HR ....................</div>' : ''}</td>
-        <td><div class="sig-space"></div></td>
-        <td><div class="sig-space"></div></td>
-      </tr>
-    </table>
-  </section>`;
+
+  // ตารางลงนาม
+  html += hline(SX[0], SX[4], sHead, 'thick') + hline(SX[0], SX[4], sMid, 'thick') + hline(SX[0], SX[4], sBottom, 'thick');
+  SX.forEach((x, i) => { html += vline(x, sHead, sBottom, i === 0 || i === SX.length - 1 ? 'thick' : ''); });
+  const sc = (x1, x2, label) => t(x1, sHead + 4.6, label, 'b th', x2 - x1);
+  html += sc(SX[0], SX[1], 'REQUEST BY / DATE') + sc(SX[1], SX[2], 'APPROVE BY /DATE') + sc(SX[2], SX[3], 'PAY BY /DATE') + sc(SX[3], SX[4], 'RECEIVE BY DATE');
+  const sigBox = (x1, x2, url) => (url ? `<img class="rs" src="${esc(url)}" alt="" style="left:${x1 + 4}pt;top:${sMid + 2}pt;width:${x2 - x1 - 8}pt;height:${sBottom - sMid - 4}pt;">` : '');
+  html += sigBox(SX[0], SX[1], sig.emp);
+  if (!ceo) html += sigBox(SX[1], SX[2], sig.svp);
+  if (welfare) html += t(SX[1], sBottom - 11, 'HR ....................', 'hr', SX[2] - SX[1] - 4);
+
+  return `<section class="doc-page doc-req doc-abs"><div class="req-abs">${refTag(claim)}${html}</div></section>`;
 }
 
 // ผู้อนุมัติในบันทึกเลี้ยงรับรอง: เกิน 10,000 หรือเจ้าของเป็น SVP → CEO / ต่ำกว่านั้น → SVP ที่เลือกในใบเบิก
@@ -379,7 +396,7 @@ async function openClaimDocs(D) {
   D.memos.filter((m) => !['EXPRESSWAY', 'GAS'].includes(m.memo_kind) && !(m.item_id && entItems.some((it) => it.id === m.item_id)))
     .forEach((m) => { if (!placed.has(`No. ${m.memo_no}`)) pages.push(memoPage(m)); });
 
-  const css = new URL('style.css?v=31', location.href).href;
+  const css = new URL('style.css?v=32', location.href).href;
   w.document.open();
   w.document.write(`<!doctype html><html lang="th"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">

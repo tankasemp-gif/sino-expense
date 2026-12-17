@@ -353,6 +353,25 @@ hr.thick { border: 0; border-top: 3px solid #000; margin: 24px 0; }
 .ent-abs .eonline .online { font-size: 8pt; }
 .ent-abs .doc-ref { bottom: 10pt; right: 20pt; }
 
+/* ใบปะหน้า (CHEQUE / CASH REQUISITION): วางตำแหน่งตามต้นฉบับ — Calibri ตัวหนา / ค่าที่กรอก Tahoma */
+.doc-page.doc-req.doc-abs { padding: 0; max-width: none; width: 595.3pt; }
+.req-abs { position: relative; width: 595.3pt; height: 841.5pt; overflow: hidden; background: #fff; color: #000;
+  font-family: Calibri, Carlito, sans-serif; font-size: 10pt; line-height: 12pt; }
+.req-abs .ra { position: absolute; white-space: nowrap; }
+.req-abs .ra.b { font-weight: 700; }
+.req-abs .ra.title { text-align: center; font-size: 10.5pt; }
+.req-abs .ra.th { text-align: center; }
+.req-abs .ra.val { font-family: Tahoma, 'Sarabun', sans-serif; font-size: 9pt; line-height: 12pt; }
+.req-abs .ra.c { text-align: center; } .req-abs .ra.r { text-align: right; }
+.req-abs .ra.clip { overflow: hidden; text-overflow: ellipsis; }
+.req-abs .ra.hr { text-align: right; font-size: 8pt; }
+.req-abs .rh { position: absolute; height: 0; border-top: 0.75pt solid #000; }
+.req-abs .rh.thick { border-top-width: 1.5pt; margin-top: -0.4pt; }
+.req-abs .rv { position: absolute; width: 0; border-left: 0.75pt solid #000; }
+.req-abs .rv.thick { border-left-width: 1.5pt; margin-left: -0.4pt; }
+.req-abs .ru { position: absolute; height: 0; border-top: 0.6pt solid #000; }
+.req-abs .rs { position: absolute; object-fit: contain; object-position: left center; }
+
 /* ใบปะหน้า: ช่อง HR เล็กๆ (สวัสดิการ) / ใบสรุปต่างประเทศ */
 .print-ref { display: none; }
 .hr-mini { font-size: 8pt; text-align: right; margin-top: 2px; color: #333; }
@@ -398,5 +417,5 @@ hr.thick { border: 0; border-top: 3px solid #000; margin: 24px 0; }
   .print-page .memo-doc { border: 0; padding: 0 1px; overflow: visible; }
   .doc-page { border: 0; margin: 0; padding: 12mm 12mm 0; max-width: none; break-after: page; page-break-after: always; }
   .doc-page:last-child { break-after: auto; page-break-after: auto; }
-  .doc-page.doc-ent { padding: 0; width: auto; }
+  .doc-page.doc-ent, .doc-page.doc-abs { padding: 0; width: auto; }
 }
