@@ -379,6 +379,7 @@ async function loadClaim(id) {
   ]);
   if (c.error) throw c.error;
   const { data: emp } = await sb.from('profiles').select('*').eq('id', c.data.employee_id).single();
+  if (emp) emp.svp = await loadSupervisorCard(emp.id);
   // Memo ล่วงหน้าที่ผูกกับใบนี้แล้ว หรือที่จะผูกตอนยื่น (ลูกค้าเดียวกัน เดือนเดียวกัน)
   let pre = [];
   {
@@ -1374,13 +1375,13 @@ function memoDocHTML(m, emp, forPrint, sigs) {
       </tr>
       <tr class="name-row">
         <td>${esc(m.prepared_name || preparer.name || '')}</td>
-        <td>${esc(m.vetted_name || (emp.role === 'svp' ? (emp.name_en || emp.full_name || '') : ''))}</td>
+        <td>${esc(m.vetted_name || (emp.svp && emp.svp.name) || (emp.role === 'svp' ? (emp.name_en || emp.full_name || '') : ''))}</td>
         <td>${esc(st.memo_supported_name || m.supported_name || '')}</td>
         <td>${esc(st.memo_approved_name || m.approved_name || '')}</td>
       </tr>
       <tr class="title-row">
         <td>${esc(m.prepared_title || preparer.title || '')}</td>
-        <td>${esc(m.vetted_title || (emp.role === 'svp' ? (emp.title_en || 'SVP Sales') : 'SVP Sales'))}</td>
+        <td>${esc(m.vetted_title || (emp.svp && emp.svp.title) || (emp.role === 'svp' ? (emp.title_en || 'SVP Sales') : 'SVP Sales'))}</td>
         <td>${esc(st.memo_supported_title || m.supported_title || '')}</td>
         <td>${esc(st.memo_approved_title || m.approved_title || '')}</td>
       </tr>
@@ -1388,10 +1389,20 @@ function memoDocHTML(m, emp, forPrint, sigs) {
   </article>`;
 }
 
+// ชื่อ + ตำแหน่ง SVP ผู้อนุมัติของพนักงาน (ช่อง Vetted by ใน Memo)
+const svpCache = {};
+async function loadSupervisorCard(empId) {
+  if (!empId) return null;
+  if (svpCache[empId] !== undefined) return svpCache[empId];
+  const { data, error } = await sb.rpc('supervisor_card', { p_employee: empId });
+  svpCache[empId] = !error && data && data[0] ? data[0] : null;
+  return svpCache[empId];
+}
+
 function printMemo(m, emp) {
   const w = window.open('', '_blank');
   if (!w) { toast('เบราว์เซอร์บล็อกหน้าต่างใหม่ กรุณาอนุญาต pop-up'); return; }
-  const css = new URL('style.css?v=33', location.href).href;
+  const css = new URL('style.css?v=34', location.href).href;
   w.document.write(`<!doctype html><html lang="th"><head><meta charset="utf-8">
     <title>${esc(m.memo_no || 'Memo')}</title>
     <link href="${DOC_FONTS}" rel="stylesheet">
@@ -1831,6 +1842,7 @@ async function viewPreMemos() {
   }
   const list = data || [];
   const today = bkkToday();
+  await Promise.all([...new Set(list.map((m) => m.employee_id))].map((id) => loadSupervisorCard(id)));
   // ผู้ที่ไม่มีวงเงินของตัวเอง (เช่น admin ที่ทำแทน) → เลือกคนที่ทำแทนเป็นค่าตั้งต้น
   const ownerOrder = S.profile.level_code ? owners : [...owners.slice(1), owners[0]];
   const ownerOpts = ownerOrder.map((o) => `<option value="${o.id}">${esc(o.full_name || '')}</option>`).join('');
@@ -1933,7 +1945,8 @@ async function viewPreMemos() {
 
   $app.querySelectorAll('[data-pprint]').forEach((b) => b.addEventListener('click', () => {
     const m = list.find((x) => x.id === b.dataset.pprint) || {};
-    printMemo(m, m.owner || {});
+    // ใช้ชื่อ SVP ที่โหลดไว้แล้ว (เปิดหน้าต่างพิมพ์ทันที ไม่ให้ถูกบล็อก pop-up)
+    printMemo(m, { ...(m.owner || {}), svp: svpCache[m.employee_id] || null });
   }));
   $app.querySelectorAll('[data-pcancel]').forEach((b) => b.addEventListener('click', async () => {
     if (!confirm('ยกเลิก Memo ล่วงหน้านี้? วงเงินที่เพิ่มไว้จะถูกคืน')) return;
