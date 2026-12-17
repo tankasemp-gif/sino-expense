@@ -365,10 +365,10 @@ hr.thick { border: 0; border-top: 3px solid #000; margin: 24px 0; }
 .req-abs .ra.c { text-align: center; } .req-abs .ra.r { text-align: right; }
 .req-abs .ra.clip { overflow: hidden; text-overflow: ellipsis; }
 .req-abs .ra.hr { text-align: right; font-size: 8pt; }
-.req-abs .rh { position: absolute; height: 0; border-top: 0.75pt solid #000; }
-.req-abs .rh.thick { border-top-width: 1.5pt; margin-top: -0.4pt; }
-.req-abs .rv { position: absolute; width: 0; border-left: 0.75pt solid #000; }
-.req-abs .rv.thick { border-left-width: 1.5pt; margin-left: -0.4pt; }
+.req-abs .rh { position: absolute; height: 0; border-top: 1.2pt solid #000; margin-top: -0.6pt; }
+.req-abs .rh.thick { border-top-width: 2pt; margin-top: -1pt; }
+.req-abs .rv { position: absolute; width: 0; border-left: 1pt solid #000; margin-left: -0.5pt; }
+.req-abs .rv.thick { border-left-width: 2pt; margin-left: -1pt; }
 .req-abs .ru { position: absolute; height: 0; border-top: 0.6pt solid #000; }
 .req-abs .rs { position: absolute; object-fit: contain; object-position: left center; }
 

@@ -84,13 +84,11 @@ function docRequisition(D, items, budgets, sig) {
   html += t(37, 114.7, 'PAY TO', 'b') + under(68.8, 217.6, 125.5, claim.pay_to || emp.full_name, 82);
   html += t(37, 132.6, 'PROJECT', 'b') + under(68.8, 216.3, 143.4, proj, 81.2);
 
-  // ตารางรายการ
-  html += hline(X[0], X[3], top, 'thick') + hline(X[4], X[6], top, 'thick');
-  html += hline(X[0], X[3], top + headH, 'thick') + hline(X[4], X[6], top + headH, 'thick');
-  for (let i = 1; i < nRows; i++) html += hline(X[0], X[3], top + headH + rowH * i) + hline(X[4], X[6], top + headH + rowH * i);
-  html += hline(X[0], X[3], tBottom, 'thick') + hline(X[4], X[6], tBottom, 'thick');
-  [X[0], X[3], X[4], X[6]].forEach((x) => { html += vline(x, top, tBottom, 'thick'); });
-  [X[1], X[2], X[5]].forEach((x) => { html += vline(x, top, tBottom); });
+  // ตารางรายการ: เส้นแนวนอนยาวต่อเนื่องผ่านช่องแคบ / เส้นแนวตั้งหนาทุกเส้น (ตามต้นฉบับ)
+  html += hline(X[0], X[6], top, 'thick') + hline(X[0], X[6], top + headH, 'thick');
+  for (let i = 1; i < nRows; i++) html += hline(X[0], X[6], top + headH + rowH * i);
+  html += hline(X[0], X[6], tBottom, 'thick');
+  X.forEach((x) => { html += vline(x, top, tBottom, 'thick'); });
   const hc = (x1, x2, label) => t(x1, top + 4.6, label, 'b th', x2 - x1);
   html += hc(X[0], X[1], 'ITEM') + hc(X[1], X[2], 'DESCRIPTION') + hc(X[2], X[3], 'AMOUNT (BAHT)') + hc(X[4], X[5], 'BUDGET') + hc(X[5], X[6], 'APPROVE');
   items.forEach((it, n) => {
@@ -105,7 +103,7 @@ function docRequisition(D, items, budgets, sig) {
 
   // ตารางลงนาม
   html += hline(SX[0], SX[4], sHead, 'thick') + hline(SX[0], SX[4], sMid, 'thick') + hline(SX[0], SX[4], sBottom, 'thick');
-  SX.forEach((x, i) => { html += vline(x, sHead, sBottom, i === 0 || i === SX.length - 1 ? 'thick' : ''); });
+  SX.forEach((x) => { html += vline(x, sHead, sBottom, 'thick'); });
   const sc = (x1, x2, label) => t(x1, sHead + 4.6, label, 'b th', x2 - x1);
   html += sc(SX[0], SX[1], 'REQUEST BY / DATE') + sc(SX[1], SX[2], 'APPROVE BY /DATE') + sc(SX[2], SX[3], 'PAY BY /DATE') + sc(SX[3], SX[4], 'RECEIVE BY DATE');
   const sigBox = (x1, x2, url) => (url ? `<img class="rs" src="${esc(url)}" alt="" style="left:${x1 + 4}pt;top:${sMid + 2}pt;width:${x2 - x1 - 8}pt;height:${sBottom - sMid - 4}pt;">` : '');
@@ -396,7 +394,7 @@ async function openClaimDocs(D) {
   D.memos.filter((m) => !['EXPRESSWAY', 'GAS'].includes(m.memo_kind) && !(m.item_id && entItems.some((it) => it.id === m.item_id)))
     .forEach((m) => { if (!placed.has(`No. ${m.memo_no}`)) pages.push(memoPage(m)); });
 
-  const css = new URL('style.css?v=32', location.href).href;
+  const css = new URL('style.css?v=33', location.href).href;
   w.document.open();
   w.document.write(`<!doctype html><html lang="th"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
