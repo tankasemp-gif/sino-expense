@@ -114,8 +114,9 @@ function showTop(on) {
   const onApprove = h === '#/approve';
   const onMe = h === '#/me';
   const onHist = h === '#/history';
-  nav.innerHTML = `<a href="#/" class="${onApprove || onMe || onHist || h === '#/customers' ? '' : 'on'}">ใบเบิกของฉัน</a>
+  nav.innerHTML = `<a href="#/" class="${onApprove || onMe || onHist || h === '#/customers' || h === '#/premos' ? '' : 'on'}">ใบเบิกของฉัน</a>
     <a href="#/history" class="${onHist ? 'on' : ''}">ประวัติ / คัดลอก</a>
+    <a href="#/premos" class="${h === '#/premos' ? 'on' : ''}">Memo ล่วงหน้า</a>
     ${isApprover() ? `<a href="#/approve" class="${onApprove ? 'on' : ''}">${S.profile.role === 'admin' ? 'ใบเบิกที่ค้างอยู่' : 'รอดำเนินการ'}<span class="count" id="qcount"></span></a>` : ''}
     ${S.profile.role === 'admin' ? `<a href="#/customers" class="${h === '#/customers' ? 'on' : ''}">ลูกค้า</a>` : ''}
     <a href="#/me" class="${onMe ? 'on' : ''}">ลายเซ็น</a>`;
@@ -168,6 +169,7 @@ async function route() {
   const m = h.match(/^#\/claim\/([0-9a-f-]{36})$/);
   if (h === '#/new') return viewNew();
   if (h === '#/me') return viewMe();
+  if (h === '#/premos') return viewPreMemos();
   if (h === '#/history') return viewHistory();
   if (h === '#/customers') return S.profile.role === 'admin' ? viewCustomers() : viewHome();
   if (h === '#/approve') return isApprover() ? viewApprove() : viewHome();
@@ -377,6 +379,19 @@ async function loadClaim(id) {
   ]);
   if (c.error) throw c.error;
   const { data: emp } = await sb.from('profiles').select('*').eq('id', c.data.employee_id).single();
+  // Memo ล่วงหน้าที่ผูกกับใบนี้แล้ว หรือที่จะผูกตอนยื่น (ลูกค้าเดียวกัน เดือนเดียวกัน)
+  let pre = [];
+  {
+    const cl = c.data;
+    const { data: pm, error: pmErr } = await sb.from('memos').select('*').eq('is_pre', true)
+      .or(`linked_claim_id.eq.${cl.id},and(linked_claim_id.is.null,status.eq.pending,employee_id.eq.${cl.employee_id},claim_month.eq.${cl.claim_month})`);
+    if (!pmErr) {
+      const keys = new Set((items.data || []).filter((it) => ['ENTERTAIN', 'GIFT'].includes(it.category_code))
+        .map((it) => String((it.details || {}).guest_company || '').toLowerCase().replace(/\s+/g, '')).filter(Boolean));
+      pre = (pm || []).filter((m) => m.linked_claim_id === cl.id
+        || (['draft', 'returned'].includes(cl.status) && keys.has(String(m.customer || '').toLowerCase().replace(/\s+/g, ''))));
+    }
+  }
   // ชื่อผู้อนุมัติ (ใบเก่าที่ยังไม่มีชื่อเก็บไว้)
   if (c.data.approved_by && !c.data.approved_name) {
     const { data: ap } = await sb.from('profiles').select('full_name, name_en, title_en, position_title').eq('id', c.data.approved_by).single();
@@ -388,7 +403,7 @@ async function loadClaim(id) {
     const { data: signed } = await sb.storage.from(BUCKET).createSignedUrls(attList.map((a) => a.file_path), 3600);
     (signed || []).forEach((s) => { if (s.signedUrl) urls[s.path] = s.signedUrl; });
   }
-  return { claim: c.data, emp: emp || {}, memos: memos.data || [], items: items.data || [], atts: attList, urls, logs: logs.data || [] };
+  return { claim: c.data, emp: emp || {}, memos: [...pre, ...(memos.data || [])], items: items.data || [], atts: attList, urls, logs: logs.data || [] };
 }
 
 async function viewClaim(id) {
@@ -455,7 +470,8 @@ async function viewClaim(id) {
     ${claim.check_notes ? `<div class="note warn">${esc(claim.check_notes)}</div>` : ''}
     ${claim.status !== 'draft' ? `<div class="actions" style="margin-top:0"><button class="btn${claim.status === 'svp_approved' ? '' : ' ghost'}" type="button" id="dlDocs">ดาวน์โหลดเอกสาร (PDF)</button></div>` : ''}
     ${claim.memo_required ? `<div class="note warn">ใบนี้ต้องแนบไฟล์ Memo ที่อนุมัติครบแล้ว บัญชีจึงจะรับเรื่องได้ (แนบในหัวข้อ "ไฟล์แนบของใบเบิก")</div>` : ''}
-    ${editable && memos.length ? `<div class="note warn">ใบเบิกนี้เกินวงเงิน ระบบสร้างร่าง Memo ให้แล้ว ${memos.length} ฉบับ (ด้านล่าง) — ตรวจข้อความ แล้วกด "ยื่นเบิก" Memo จะถูกส่งไปพร้อมใบเบิก</div>` : ''}
+    ${editable && memos.some((m) => !m.is_pre) ? `<div class="note warn">ใบเบิกนี้เกินวงเงิน ระบบสร้างร่าง Memo ให้แล้ว ${memos.filter((m) => !m.is_pre).length} ฉบับ (ด้านล่าง) — ตรวจข้อความ แล้วกด "ยื่นเบิก" Memo จะถูกส่งไปพร้อมใบเบิก</div>` : ''}
+    ${memos.some((m) => m.is_pre) ? `<div class="note">มี Memo ล่วงหน้า ${memos.filter((m) => m.is_pre).map((m) => `${esc(m.memo_no)} (${esc(m.customer || '')})`).join(', ')} ${claim.status === 'draft' || claim.status === 'returned' ? 'จะผูกกับใบเบิกนี้ตอนยื่น' : 'ผูกกับใบเบิกนี้แล้ว'} และพิมพ์แนบในชุดเอกสารให้</div>` : ''}
 
     ${!hasCover ? '' : editable ? `
     <section class="panel">
@@ -1375,7 +1391,7 @@ function memoDocHTML(m, emp, forPrint, sigs) {
 function printMemo(m, emp) {
   const w = window.open('', '_blank');
   if (!w) { toast('เบราว์เซอร์บล็อกหน้าต่างใหม่ กรุณาอนุญาต pop-up'); return; }
-  const css = new URL('style.css?v=29', location.href).href;
+  const css = new URL('style.css?v=30', location.href).href;
   w.document.write(`<!doctype html><html lang="th"><head><meta charset="utf-8">
     <title>${esc(m.memo_no || 'Memo')}</title>
     <link href="${DOC_FONTS}" rel="stylesheet">
@@ -1705,8 +1721,11 @@ function renderApproverView(D, canAct) {
   const cat = (c) => { const k = catOf(c); return k ? k.name : c; };
   const fileLinks = (itemId) => atts.filter((a) => a.item_id === itemId).map((a) =>
     `<a href="${esc(urls[a.file_path] || '#')}" target="_blank" rel="noopener">${esc({ receipt: 'ใบเสร็จ', payment_proof: 'สลิป', map: 'แผนที่', statement: 'Statement' }[a.kind] || 'ไฟล์')}</a>`).join(' · ');
-  const memoOfItem = (it) => memos.find((m) => m.item_id === it.id || (String(m.memo_kind || '').startsWith('ENTERTAIN:')
-    && String((it.details || {}).guest_company || '').toLowerCase().replace(/\s+/g, '') === String(m.memo_kind).slice(10)));
+  const memoOfItem = (it) => memos.find((m) => {
+    const key = String((it.details || {}).guest_company || '').toLowerCase().replace(/\s+/g, '');
+    return m.item_id === it.id || (String(m.memo_kind || '').startsWith('ENTERTAIN:') && key === String(m.memo_kind).slice(10))
+      || (m.is_pre && key && key === String(m.customer || '').toLowerCase().replace(/\s+/g, ''));
+  });
   const memoTotal = memos.reduce((t, m) => t + Number(m.amount_requested || 0), 0);
   const over10k = items.filter((it) => Number(it.amount_thb) > 10000).length;
   const claimFiles = atts.filter((a) => !a.item_id);
@@ -1783,6 +1802,143 @@ function renderApproverView(D, canAct) {
   document.getElementById('dlDocs').addEventListener('click', () => openClaimDocs(D));
   $app.querySelectorAll('[data-viewmemo]').forEach((b) => b.addEventListener('click', () => {
     printMemo(memos.find((m) => m.id === b.dataset.viewmemo), emp);
+  }));
+}
+
+// ---------------------------------------------------------------------
+// Memo ล่วงหน้า: ทำก่อนไปเลี้ยงรับรอง ได้เลข Memo ทันที พิมพ์ไปเซนกระดาษ
+// ---------------------------------------------------------------------
+const PRE_BG = (cust) => `เพื่อเป็นการสร้างความสัมพันธ์อันดีกับลูกค้า ${cust || ''} เพื่อประโยชน์ในการเจรจาธุรกิจร่วมกันทั้งในปัจจุบันและอนาคต ฝ่ายขายจึงจัดการเลี้ยงรับรองลูกค้าเพื่อวัตถุประสงค์ดังกล่าว`.replace(/\s+/g, ' ');
+
+function preMemoState(m) {
+  if (m.status === 'rejected') return ['ยกเลิกแล้ว', 'draft'];
+  if (m.linked_claim_id) return ['ใช้กับใบเบิกแล้ว', 'ok'];
+  if (m.claim_month < monthStart(bkkToday())) return ['หมดอายุ (ไม่ได้ใช้ในเดือนนั้น)', 'draft'];
+  return ['รอใช้ตอนทำเบิก', 'wait'];
+}
+
+async function viewPreMemos() {
+  $app.classList.add('wide');
+  $app.innerHTML = `<p class="muted center pad">กำลังโหลด…</p>`;
+  const owners = [S.profile, ...S.delegates.filter((x) => x.id !== S.profile.id)];
+  const { data, error } = await sb.from('memos')
+    .select('*, claim:claims!memos_linked_claim_id_fkey(id, ref_no), owner:profiles!memos_employee_id_fkey(id, full_name, name_en, title_en, position_title, cost_center, role, level_code)')
+    .eq('is_pre', true).in('employee_id', owners.map((o) => o.id))
+    .order('created_at', { ascending: false }).limit(200);
+  if (error) {
+    $app.innerHTML = `<div class="note err">ยังใช้ Memo ล่วงหน้าไม่ได้ — ต้องรัน SQL ไฟล์ 18_pre_memo.sql ก่อน<br><span class="small muted">${esc(errMsg(error))}</span></div>`;
+    return;
+  }
+  const list = data || [];
+  const today = bkkToday();
+  // ผู้ที่ไม่มีวงเงินของตัวเอง (เช่น admin ที่ทำแทน) → เลือกคนที่ทำแทนเป็นค่าตั้งต้น
+  const ownerOrder = S.profile.level_code ? owners : [...owners.slice(1), owners[0]];
+  const ownerOpts = ownerOrder.map((o) => `<option value="${o.id}">${esc(o.full_name || '')}</option>`).join('');
+  const rows = list.map((m) => {
+    const st = preMemoState(m);
+    return `<tr>
+      <td class="nowrap"><b>${esc(m.memo_no)}</b><br><span class="small muted">${fmtDate(m.memo_date)}</span></td>
+      <td><b>${esc(m.customer || '')}</b>${m.contact ? `<br><span class="muted small">${esc(m.contact)}</span>` : ''}</td>
+      <td class="nowrap">${fmtDate(m.event_date)}</td>
+      ${owners.length > 1 ? `<td>${esc(m.owner ? m.owner.full_name : '')}</td>` : ''}
+      <td class="r nowrap"><b>${money(m.amount_requested)}</b></td>
+      <td><span class="chip ${st[1]}">${esc(st[0])}</span>${m.claim ? `<br><a class="small" href="#/claim/${m.claim.id}">${esc(m.claim.ref_no)}</a>` : ''}</td>
+      <td class="nowrap">
+        <button class="btn ghost sm" type="button" data-pprint="${m.id}">พิมพ์</button>
+        ${st[0] === 'รอใช้ตอนทำเบิก' ? `<button class="text-btn red" type="button" data-pcancel="${m.id}">ยกเลิก</button>` : ''}
+      </td></tr>`;
+  }).join('');
+
+  $app.innerHTML = `
+    <h1>Memo ล่วงหน้า</h1>
+    <p class="muted small" style="margin-top:-8px">ทำ Memo ขอเกินวงเงินก่อนไปเลี้ยงรับรอง ได้เลข Memo ทันที พิมพ์ไปให้ผู้บริหารเซน ·
+      ยอดใน Memo จะเพิ่มวงเงิน Entertain ของเดือนนั้นทันที · ตอนทำเบิกลูกค้าเดียวกันในเดือนนั้น ระบบจะผูก Memo ให้เอง ไม่ออก Memo ซ้ำ ·
+      ไม่ได้ใช้ภายในเดือนนั้นจะหมดอายุเอง</p>
+
+    <section class="panel">
+      <h3 style="margin-top:0">สร้าง Memo ล่วงหน้า</h3>
+      <div class="row">
+        ${owners.length > 1 ? `<div><label for="pmOwner">ทำให้ <span class="req">*</span></label><select id="pmOwner">${ownerOpts}</select></div>` : ''}
+        <div><label for="pmKind">ประเภท</label><select id="pmKind"><option value="ENTERTAIN">เลี้ยงรับรองลูกค้า</option><option value="GIFT">ของขวัญลูกค้า</option></select></div>
+        <div><label for="pmCust">บริษัทลูกค้า <span class="req">*</span></label><input id="pmCust" list="pmCustList" autocomplete="off"><datalist id="pmCustList"></datalist></div>
+        <div><label for="pmContact">ผู้ติดต่อ</label><input id="pmContact" list="pmContactList" autocomplete="off"><datalist id="pmContactList"></datalist></div>
+        <div><label for="pmEvent">วันที่จะไปเลี้ยงรับรอง <span class="req">*</span></label><input id="pmEvent" type="date" min="${today}"></div>
+        <div><label for="pmAmt">ยอดที่ขอเกินวงเงิน (บาท) <span class="req">*</span></label><input id="pmAmt" type="number" inputmode="decimal" step="any"></div>
+        <div><label for="pmDate">วันที่ Memo</label><input id="pmDate" type="date" value="${today}"></div>
+      </div>
+      <div id="pmBudget" class="hint"></div>
+      <label for="pmBg">1. Background <span class="req">*</span></label>
+      <textarea id="pmBg" rows="4"></textarea>
+      <div class="actions"><button class="btn" type="button" id="pmCreate">สร้าง Memo และออกเลข</button></div>
+    </section>
+
+    <h2>Memo ล่วงหน้าที่ทำไว้</h2>
+    ${rows ? `<div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th>เลขที่ / วันที่</th><th>ลูกค้า</th><th>วันเลี้ยง</th>${owners.length > 1 ? '<th>เจ้าของ</th>' : ''}<th class="r">ยอดที่ขอ</th><th>สถานะ</th><th></th></tr></thead>
+      <tbody>${rows}</tbody></table></div>` : '<section class="panel"><div class="empty">ยังไม่มี Memo ล่วงหน้า</div></section>'}`;
+  labelTables($app);
+
+  const $ = (id) => document.getElementById(id);
+  const ownerId = () => ($('pmOwner') ? $('pmOwner').value : S.profile.id);
+  // ลูกค้า: รายชื่อจากฐานข้อมูลลูกค้า (ถ้ามี)
+  let customers = [];
+  loadCustomers().then((cs) => {
+    customers = cs;
+    $('pmCustList').innerHTML = [...new Set(cs.map((c) => c.company))].map((t) => `<option value="${esc(t)}"></option>`).join('');
+  });
+  const ck = (t) => String(t || '').toLowerCase().replace(/\s+/g, '');
+  $('pmCust').addEventListener('change', () => {
+    const pool = customers.filter((c) => ck(c.company) === ck($('pmCust').value));
+    $('pmContactList').innerHTML = pool.map((c) => c.contact).filter(Boolean).map((t) => `<option value="${esc(t)}"></option>`).join('');
+    if (pool.length === 1 && !$('pmContact').value) $('pmContact').value = pool[0].contact || '';
+    if (!$('pmBg').value.trim() || $('pmBg').dataset.auto === '1') { $('pmBg').value = PRE_BG($('pmCust').value.trim()); $('pmBg').dataset.auto = '1'; }
+  });
+  $('pmBg').addEventListener('input', () => { $('pmBg').dataset.auto = '0'; });
+
+  // วงเงินคงเหลือของเดือนที่จะไปเลี้ยง
+  async function showBudget() {
+    const ev = $('pmEvent').value;
+    if (ev) $('pmDate').max = ev;
+    const month = monthStart(ev || today);
+    const { data: b } = await sb.rpc('budget_summary', { p_employee: ownerId(), p_month: month });
+    const e = (b || []).find((x) => x.budget_type === 'ENTERTAIN');
+    $('pmBudget').textContent = e ? `วงเงิน Entertain เดือน${monthLabel(month)}: เหลือ ${money(e.remaining)} บาท (วงเงิน ${money(Number(e.base_budget) + Number(e.memo_extra))} ใช้ไป ${money(e.used)})` : '';
+  }
+  $('pmEvent').addEventListener('change', showBudget);
+  if ($('pmOwner')) $('pmOwner').addEventListener('change', showBudget);
+  showBudget();
+
+  $('pmCreate').addEventListener('click', async (e) => {
+    const p = {
+      p_employee: ownerId(), p_customer: $('pmCust').value.trim(), p_contact: $('pmContact').value.trim(),
+      p_event_date: $('pmEvent').value || null, p_amount: num($('pmAmt').value), p_background: $('pmBg').value.trim(),
+      p_kind: $('pmKind').value, p_memo_date: $('pmDate').value || null,
+    };
+    const miss = [];
+    if (!p.p_customer) miss.push('บริษัทลูกค้า');
+    if (!p.p_event_date) miss.push('วันที่จะไปเลี้ยง');
+    if (!p.p_amount || p.p_amount <= 0) miss.push('ยอดที่ขอ');
+    if (!p.p_background) miss.push('Background');
+    if (miss.length) { toast('กรุณากรอก: ' + miss.join(', ')); return; }
+    if (p.p_memo_date && p.p_memo_date > p.p_event_date) { toast('วันที่ Memo ต้องเป็นวันเดียวกับวันเลี้ยงหรือก่อนหน้า'); return; }
+    e.target.disabled = true;
+    const { data: id, error: err } = await sb.rpc('create_pre_memo', p);
+    e.target.disabled = false;
+    if (err) { toast(errMsg(err)); return; }
+    toast('สร้าง Memo แล้ว');
+    await viewPreMemos();
+    const btn = document.querySelector(`[data-pprint="${id}"]`);
+    if (btn) btn.click();
+  });
+
+  $app.querySelectorAll('[data-pprint]').forEach((b) => b.addEventListener('click', () => {
+    const m = list.find((x) => x.id === b.dataset.pprint) || {};
+    printMemo(m, m.owner || {});
+  }));
+  $app.querySelectorAll('[data-pcancel]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('ยกเลิก Memo ล่วงหน้านี้? วงเงินที่เพิ่มไว้จะถูกคืน')) return;
+    const { error: err } = await sb.rpc('cancel_pre_memo', { p_memo: b.dataset.pcancel });
+    if (err) toast(errMsg(err)); else { toast('ยกเลิกแล้ว'); viewPreMemos(); }
   }));
 }
 
