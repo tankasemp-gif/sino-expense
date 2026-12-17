@@ -396,7 +396,7 @@ hr.thick { border: 0; border-top: 3px solid #000; margin: 24px 0; }
   .doc-page .doc-ref { display: none; }
   .print-ref { display: block !important; position: fixed; bottom: 0; right: 0; font-size: 9px; color: #444; border: 1px solid #999; padding: 0 6px; background: #fff; }
   .print-page .memo-doc { border: 0; padding: 0 1px; overflow: visible; }
-  .doc-page { border: 0; margin: 0; padding: 12mm; max-width: none; break-after: page; page-break-after: always; }
+  .doc-page { border: 0; margin: 0; padding: 12mm 12mm 0; max-width: none; break-after: page; page-break-after: always; }
   .doc-page:last-child { break-after: auto; page-break-after: auto; }
   .doc-page.doc-ent { padding: 0; width: auto; }
 }

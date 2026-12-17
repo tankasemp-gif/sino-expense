@@ -1391,12 +1391,12 @@ function memoDocHTML(m, emp, forPrint, sigs) {
 function printMemo(m, emp) {
   const w = window.open('', '_blank');
   if (!w) { toast('เบราว์เซอร์บล็อกหน้าต่างใหม่ กรุณาอนุญาต pop-up'); return; }
-  const css = new URL('style.css?v=30', location.href).href;
+  const css = new URL('style.css?v=31', location.href).href;
   w.document.write(`<!doctype html><html lang="th"><head><meta charset="utf-8">
     <title>${esc(m.memo_no || 'Memo')}</title>
     <link href="${DOC_FONTS}" rel="stylesheet">
     <link rel="stylesheet" href="${css}"></head>
-    <body class="print-page" onload="setTimeout(function(){window.print()},400)">${memoDocHTML(m, emp, true)}</body></html>`);
+    <body class="print-page" onload="setTimeout(function(){window.print()},400)"><section class="doc-page">${memoDocHTML(m, emp, true)}</section></body></html>`);
   w.document.close();
 }
 
