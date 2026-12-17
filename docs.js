@@ -359,9 +359,14 @@ async function openClaimDocs(D) {
     if (subs.length) pages.push(docSubstitute(D, subs, sig));
     D.memos.filter((m) => m.memo_kind === 'EXPRESSWAY').forEach((m) => pages.push(memoPage(m)));
   }
+  // Memo ล่วงหน้า: พิมพ์ต่อจากบันทึกเลี้ยงรับรองใบสุดท้ายของลูกค้ารายนั้น
+  const ckey = (t) => String(t || '').toLowerCase().replace(/\s+/g, '');
+  const lastOfCust = {};
+  entItems.forEach((it) => { const k = ckey((it.details || {}).guest_company); if (k) lastOfCust[k] = it.id; });
   entItems.forEach((it) => {
     pages.push(docEntertain(D, it, sig));
     if (needsSub(it)) pages.push(docSubstitute(D, [it], sig));
+    D.memos.filter((m) => m.is_pre && lastOfCust[ckey(m.customer)] === it.id).forEach((m) => pages.push(memoPage(m)));
     D.memos.filter((m) => m.item_id === it.id).forEach((m) => pages.push(memoPage(m)));
   });
   const gas = D.items.filter((it) => it.category_code === 'GAS');
@@ -374,7 +379,7 @@ async function openClaimDocs(D) {
   D.memos.filter((m) => !['EXPRESSWAY', 'GAS'].includes(m.memo_kind) && !(m.item_id && entItems.some((it) => it.id === m.item_id)))
     .forEach((m) => { if (!placed.has(`No. ${m.memo_no}`)) pages.push(memoPage(m)); });
 
-  const css = new URL('style.css?v=29', location.href).href;
+  const css = new URL('style.css?v=30', location.href).href;
   w.document.open();
   w.document.write(`<!doctype html><html lang="th"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
